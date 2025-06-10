@@ -1,0 +1,160 @@
+{
+  "server": {
+    "name": "@PROJECT_NAME@",
+    "version": "@PROJECT_VERSION@",
+    "port": 8080,
+    "bind_address": "0.0.0.0",
+    "max_connections": 100,
+    "idle_timeout": 300,
+    "auth_timeout": 30,
+    "websocket_compression": true,
+    "enable_ssl": false,
+    "ssl_cert_path": "/etc/ssl/certs/@PROJECT_NAME@.crt",
+    "ssl_key_path": "/etc/ssl/private/@PROJECT_NAME@.key",
+    "ssl_ca_path": "/etc/ssl/certs/ca-certificates.crt"
+  },
+  "containers": {
+    "base_template": "ubuntu-22.04-minimal",
+    "template_path": "/var/lib/lxc/templates",
+    "container_path": "/var/lib/lxc/containers/@PROJECT_NAME@",
+    "max_containers": 50,
+    "max_containers_per_user": 5,
+    "container_prefix": "bash-hero",
+    "cpu_limit": 1.0,
+    "memory_limit": "512M",
+    "storage_limit": "2G",
+    "timeout_seconds": 3600,
+    "cleanup_interval": 300,
+    "enable_networking": false,
+    "network_bridge": "lxcbr0",
+    "apparmor_profile": "lxc-container-default-cgns",
+    "seccomp_profile": "/usr/share/lxc/config/common.seccomp",
+    "startup_timeout": 30,
+    "shutdown_timeout": 10,
+    "environment_variables": {
+      "TERM": "xterm-256color",
+      "HOME": "/home/user",
+      "USER": "user",
+      "SHELL": "/bin/bash",
+      "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    },
+    "mount_points": [
+      {
+        "source": "/tmp",
+        "target": "/tmp",
+        "type": "tmpfs",
+        "options": "nodev,nosuid,size=100M"
+      }
+    ]
+  },
+  "authentication": {
+    "jwt_secret": "your-jwt-secret-change-this-in-production",
+    "jwt_issuer": "@PROJECT_NAME@",
+    "jwt_audience": "@PROJECT_NAME@-clients",
+    "jwt_expiration": 3600,
+    "api_key_header": "X-API-Key",
+    "session_timeout": 1800,
+    "max_auth_attempts": 5,
+    "auth_lockout_duration": 300,
+    "enable_rate_limiting": true,
+    "argon2": {
+      "time_cost": 2,
+      "memory_cost": 65536,
+      "parallelism": 1,
+      "hash_length": 32,
+      "salt_length": 16
+    },
+    "allowed_origins": [
+      "https://localhost:3000",
+      "https://127.0.0.1:3000"
+    ]
+  },
+  "logging": {
+    "level": "info",
+    "file_path": "@CMAKE_BINARY_DIR@/logs/@PROJECT_NAME@.log",
+    "max_file_size": "10MB",
+    "max_files": 5,
+    "enable_console": true,
+    "enable_syslog": false,
+    "syslog_facility": "daemon",
+    "log_format": "[%Y-%m-%d %H:%M:%S.%e] [%l] [thread %t] %v",
+    "components": {
+      "websocket": "debug",
+      "container": "info",
+      "authentication": "info",
+      "session": "info",
+      "process": "debug"
+    }
+  },
+  "security": {
+    "enable_sandbox": true,
+    "drop_capabilities": [
+      "CAP_SYS_ADMIN",
+      "CAP_SYS_MODULE",
+      "CAP_SYS_RAWIO",
+      "CAP_SYS_BOOT",
+      "CAP_SYS_TIME",
+      "CAP_WAKE_ALARM"
+    ],
+    "readonly_paths": [
+      "/proc/sys",
+      "/proc/sysrq-trigger",
+      "/proc/irq",
+      "/proc/bus"
+    ],
+    "masked_paths": [
+      "/proc/kcore",
+      "/proc/keys",
+      "/proc/timer_list"
+    ],
+    "enable_selinux": false,
+    "selinux_context": "unconfined_u:unconfined_r:container_t:s0",
+    "ulimits": {
+      "max_processes": 128,
+      "max_open_files": 1024,
+      "max_memory": "512M",
+      "max_cpu_time": 3600
+    }
+  },
+  "monitoring": {
+    "enable_metrics": true,
+    "metrics_port": 9090,
+    "metrics_path": "/metrics",
+    "enable_health_check": true,
+    "health_check_port": 8081,
+    "health_check_path": "/health",
+    "prometheus_namespace": "@PROJECT_NAME@",
+    "collect_container_stats": true,
+    "stats_interval": 30
+  },
+  "database": {
+    "type": "sqlite",
+    "connection_string": "@CMAKE_BINARY_DIR@/data/@PROJECT_NAME@.db",
+    "pool_size": 10,
+    "connection_timeout": 5000,
+    "query_timeout": 30000,
+    "enable_wal": true,
+    "backup_interval": 3600,
+    "backup_retention": 7
+  },
+  "performance": {
+    "worker_threads": 0,
+    "io_threads": 2,
+    "container_pool_size": 5,
+    "container_warmup": true,
+    "enable_compression": true,
+    "compression_level": 6,
+    "tcp_nodelay": true,
+    "tcp_keepalive": true,
+    "socket_buffer_size": "64KB"
+  },
+  "development": {
+    "enable_debug": false,
+    "enable_profiling": false,
+    "profile_output": "@CMAKE_BINARY_DIR@/profile.json",
+    "enable_cors": true,
+    "cors_origins": ["*"],
+    "enable_hot_reload": false,
+    "debug_websocket": false
+  }
+}

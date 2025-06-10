@@ -1,27 +1,31 @@
-# Multi-stage build for optimal size and clean environment
 FROM ubuntu:22.04 AS builder
 
-# Set non-interactive mode for apt
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Install build dependencies
+# Install specific versions to avoid conflicts
 RUN apt-get update && apt-get install -y \
     build-essential \
     cmake \
     git \
+    libssl3 \
     libssl-dev \
+    openssl \
     zlib1g-dev \
     pkg-config \
     ninja-build \
+    liblxc-dev \
+    libargon2-dev \
+    ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Set working directory
+# Set OpenSSL environment
+ENV OPENSSL_ROOT_DIR=/usr
+ENV OPENSSL_LIBRARIES=/usr/lib/x86_64-linux-gnu
+
 WORKDIR /app
 
-# Copy source files
 COPY . .
 
-# Create build directory and configure
 RUN mkdir -p build && cd build && \
     cmake -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
@@ -29,20 +33,14 @@ RUN mkdir -p build && cd build && \
     -DCMAKE_C_COMPILER=gcc \
     ..
 
-# Build the project
 RUN cd build && ninja -j$(nproc)
 
-# Final stage - build artifacts only
 FROM scratch AS artifacts
 
-# Copy built binary and any other artifacts
 COPY --from=builder /app/build/bash_hero_service /bash_hero_service
 
-# Multi-stage build complete - use builder stage as default
 FROM builder AS default
 
-# Set working directory
 WORKDIR /app/build
 
-# Default command shows build artifacts
 CMD ["ls", "-la", "/app/build"]

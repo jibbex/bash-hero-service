@@ -1,0 +1,80 @@
+[Unit]
+Description=@PROJECT_NAME@ - WebSocket Bash Execution System
+Documentation=https://github.com/your-org/@PROJECT_NAME@
+After=network.target lxc.service
+Wants=network.target
+Requires=lxc.service
+
+[Service]
+Type=simple
+User=@PROJECT_NAME@
+Group=@PROJECT_NAME@
+ExecStart=/usr/bin/@PROJECT_NAME@ --config=/etc/@PROJECT_NAME@/server_config.json
+ExecReload=/bin/kill -HUP $MAINPID
+ExecStop=/bin/kill -TERM $MAINPID
+Restart=always
+RestartSec=5
+StartLimitInterval=60
+StartLimitBurst=3
+
+# Security settings
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=false
+ProtectHostname=true
+ProtectClock=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictNamespaces=~CLONE_NEWUSER
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RemoveIPC=true
+LockPersonality=true
+MemoryDenyWriteExecute=false
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+# Required capabilities for LXC container management
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE CAP_FOWNER CAP_CHOWN CAP_SYS_CHROOT CAP_NET_ADMIN CAP_SYS_ADMIN
+AmbientCapabilities=CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE CAP_FOWNER CAP_CHOWN CAP_SYS_CHROOT CAP_NET_ADMIN CAP_SYS_ADMIN
+
+# Working directory and paths
+WorkingDirectory=/var/lib/@PROJECT_NAME@
+ReadWritePaths=/var/lib/@PROJECT_NAME@ /var/lib/lxc /tmp /var/log/@PROJECT_NAME@
+ReadOnlyPaths=/etc/@PROJECT_NAME@
+
+# Environment
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=HOME=/var/lib/@PROJECT_NAME@
+Environment=USER=@PROJECT_NAME@
+Environment=LOGNAME=@PROJECT_NAME@
+
+# Resource limits
+LimitNOFILE=65536
+LimitNPROC=4096
+LimitCORE=0
+TasksMax=8192
+MemoryMax=4G
+CPUQuota=400%
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=@PROJECT_NAME@
+SyslogFacility=daemon
+SyslogLevel=info
+
+# Network settings
+IPAccounting=true
+IPAddressAllow=any
+IPAddressDeny=
+
+# File descriptor store for graceful restarts
+FileDescriptorStoreMax=128
+
+[Install]
+WantedBy=multi-user.target
+Alias=bash-hero.service
