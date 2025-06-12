@@ -201,6 +201,7 @@ target_link_libraries(usockets_static PRIVATE
 # Main executable
 add_executable(${PROJECT_NAME}
     src/main.cpp
+    src/config.cpp
     #    src/websocket_server.cpp
     #    src/session_manager.cpp
     #    src/container_manager.cpp
@@ -277,6 +278,8 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     util  # for pty functions
     rt    # for real-time extensions
 )
+
+target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 # Installation
 install(TARGETS ${PROJECT_NAME}

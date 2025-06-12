@@ -1,0 +1,74 @@
+#pragma once
+
+#include <string>
+#include <string_view>
+
+namespace bash_hero {
+
+/**
+ * \struct Config
+ * \brief Represents the configuration structure for the Bash Hero Service.
+ *
+ * This struct encapsulates all configuration parameters required for the service,
+ * including server settings, container settings, and authentication settings.
+ * It provides default values for all parameters and a static method to load
+ * configuration from a file.
+ */
+struct Config {
+    /**
+     * \struct Server
+     * \brief Configuration for the WebSocket server.
+     *
+     * Contains settings related to the WebSocket server, such as port, connection limits,
+     * and timeout values.
+     */
+    struct Server {
+        int port = 8080; ///< Default port for the WebSocket server (default: 8080).
+        int max_connections = 100; ///< Maximum number of concurrent connections (default: 100).
+        int timeout_sec = 30; ///< Timeout for idle connections in seconds (default: 30).
+        int auth_timeout_sec = 10; ///< Timeout for authentication in seconds (default: 10).
+    } server;
+
+    /**
+     * \struct Containers
+     * \brief Configuration for LXC containers.
+     *
+     * Contains settings related to the creation and management of LXC containers,
+     * including resource limits and timeouts.
+     */
+    struct Containers {
+        std::string base_template = "bash-hero-template"; ///< Base template for containers (default: "bash-hero-template").
+        int max_containers = 50; ///< Maximum number of concurrent containers (default: 50).
+        double cpu_limit = 1.0; ///< CPU limit per container (default: 1.0, meaning 1 vCPU).
+        std::string memory_limit = "512M"; ///< Memory limit per container (default: "512M").
+        std::string storage_limit = "2G"; ///< Storage limit per container (default: "2G").
+        int timeout_sec = 3600; ///< Lifetime of a container in seconds (default: 3600).
+    } containers;
+
+    /**
+     * \struct Authentication
+     * \brief Configuration for authentication mechanisms.
+     *
+     * Contains settings related to authentication, including secrets for JWT tokens,
+     * API key hashes, and session timeouts.
+     */
+    struct Authentication {
+        std::string secret = "default_secret"; ///< Secret key for JWT token validation (default: "default_secret").
+        std::string api_key_hash = "default_api_key_hash"; ///< Hashed API key for API key authentication (default: "default_api_key_hash").
+        int timeout_sec = 1800; ///< Session timeout in seconds (default: 1800).
+    } authentication;
+
+    /**
+     * \brief Loads configuration from a JSON file.
+     *
+     * Reads configuration parameters from a JSON file and populates the Config struct.
+     * If a parameter is missing in the file, the default value is retained.
+     *
+     * \param filename The path to the configuration file.
+     * \return Config A Config object populated with values from the file or defaults.
+     * \throws std::runtime_error If the file cannot be opened or parsed.
+     */
+    static Config load_from_file(std::string_view filename);
+};
+
+} // namespace bash_hero
