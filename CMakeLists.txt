@@ -202,6 +202,7 @@ target_link_libraries(usockets_static PRIVATE
 add_executable(${PROJECT_NAME}
     src/main.cpp
     src/config.cpp
+    src/session.cpp
     #    src/websocket_server.cpp
     #    src/session_manager.cpp
     #    src/container_manager.cpp
