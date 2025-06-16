@@ -203,6 +203,7 @@ add_executable(${PROJECT_NAME}
     src/main.cpp
     src/config.cpp
     src/session.cpp
+    src/clap.cpp
     #    src/websocket_server.cpp
     #    src/session_manager.cpp
     #    src/container_manager.cpp
