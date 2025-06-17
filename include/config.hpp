@@ -15,6 +15,8 @@ namespace bash_hero {
  * configuration from a file.
  */
 struct Config {
+    bool verbose = false; ///< Enable verbose logging (default: false).
+
     /**
      * \struct Server
      * \brief Configuration for the WebSocket server.
@@ -23,6 +25,7 @@ struct Config {
      * and timeout values.
      */
     struct Server {
+        std::string host = "localhost"; ///< Host for the WebSocket server (default: "localhost").
         int port = 8080; ///< Default port for the WebSocket server (default: 8080).
         int max_connections = 100; ///< Maximum number of concurrent connections (default: 100).
         int timeout_sec = 30; ///< Timeout for idle connections in seconds (default: 30).

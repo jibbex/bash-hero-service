@@ -20,6 +20,7 @@ Config Config::load_from_file(std::string_view filename) {
         file >> json;
 
         // Load server configuration
+        config.server.host = json.value("server_host", config.server.host);
         config.server.port = json.value("server_port", config.server.port);
         config.server.max_connections = json.value("server_max_connections", config.server.max_connections);
         config.server.timeout_sec = json.value("server_timeout_sec", config.server.timeout_sec);
