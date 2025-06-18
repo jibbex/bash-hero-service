@@ -166,34 +166,6 @@ bool process_arg(Arg<T>& arg, std::string_view current_arg, char* argv[], int& i
 }
 
 /**
- * \brief Attempts to process a command-line argument by recursively checking each `Arg` object.
- *
- * This function uses template recursion to iterate through a tuple of `Arg` objects and
- * attempts to process the current command-line argument. If the argument is successfully
- * processed by one of the `Arg` objects, it returns true; otherwise, it continues to the next.
- *
- * \tparam I The current index in the tuple (default is 0).
- * \tparam Args The types of the `Arg` objects in the tuple.
- * \param args_tuple The tuple containing all `Arg` objects.
- * \param current_arg The current command-line argument being processed.
- * \param argv The array of command-line arguments.
- * \param i The index of the current argument in `argv`.
- * \param argc The total number of command-line arguments.
- * \return True if any argument was processed successfully, false otherwise.
- */
-template<std::size_t I = 0, typename... Args>
-bool try_process_arg(std::tuple<Args&...> args_tuple, std::string_view current_arg,
-                     char* argv[], int& i, int argc) {
-    if constexpr (I < sizeof...(Args)) {
-        if (auto& arg = std::get<I>(args_tuple); process_arg(arg, current_arg, argv, i, argc)) {
-            return true;
-        }
-        return try_process_arg<I + 1>(args_tuple, current_arg, argv, i, argc);
-    }
-    return false;
-}
-
-/**
  * \class ArgRegistry
  * \brief Manages and processes command-line arguments.
  *
