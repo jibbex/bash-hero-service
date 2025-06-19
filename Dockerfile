@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y \
     pkg-config \
     ninja-build \
     liblxc-dev \
+    liburing-dev \
     libargon2-dev \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
