@@ -31,7 +31,7 @@ Config parse_args(int argc, char* argv[]) {
         }
 
         if (!registry.process(arg, argv, i, argc)) {
-            std::cerr << "Unknown argument: " << arg << std::endl;
+            spdlog::error("Unknown argument: {}", arg);
             exit(1);
         }
     }
