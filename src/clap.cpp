@@ -25,7 +25,7 @@ Config parse_args(int argc, char* argv[]) {
     for (int i = 1; i < argc; ++i) {
         std::string_view arg = argv[i];
 
-        if (arg == "--help") {
+        if (arg == options.help.get_opt()) {
             std::cout << HELP_TEXT << std::endl;
             exit(0);
         }
