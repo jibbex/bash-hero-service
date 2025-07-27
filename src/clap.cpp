@@ -11,7 +11,6 @@ bool ArgRegistry::process(const std::string_view arg, char* argv[], int& i, int 
     return false;
 }
 
-
 Config parse_args(const int argc, char* argv[], const std::unique_ptr<ArgRegistry>& registry) {
     for (int i = 1; i < argc; ++i) {
         if (std::string_view arg = argv[i]; arg == OPTIONS.help.get_opt()) {
