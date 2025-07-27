@@ -1,3 +1,5 @@
+#include <server.hpp>
+
 #include "config.hpp"
 #include "clap.hpp"
 #include "spdlog/spdlog.h"
@@ -14,6 +16,9 @@ int main(int argc, char* argv[]) {
     registry->register_arg(OPTIONS.config_file);
 
     const auto config = parse_args(argc, argv, registry);
-    spdlog::info(fmt::format("{}", config.server.port));
+    const Server server {config};
+
+    server.run();
+
     return 0;
 }
