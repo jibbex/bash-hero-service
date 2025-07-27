@@ -62,7 +62,7 @@ struct Arg {
      * relational operators (`<`, `<=`, `>`, `>=`, `==`, `!=`).
      *
      * \param other The other `Arg` object to compare with.
-     * \return An boolean value indicating the result of the comparison.
+     * \return A boolean value indicating the result of the comparison.
      */
     constexpr bool operator<=>(const Arg& other) const {
         return value <=> other.value && name <=> other.name;
