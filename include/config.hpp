@@ -26,10 +26,10 @@ struct Config {
      */
     struct Server {
         std::string host = "localhost"; ///< Host for the WebSocket server (default: "localhost").
-        int port = 8080; ///< Default port for the WebSocket server (default: 8080).
+        std::uint16_t port = 8080u; ///< Default port for the WebSocket server (default: 8080).
         int max_connections = 100; ///< Maximum number of concurrent connections (default: 100).
-        int timeout_sec = 30; ///< Timeout for idle connections in seconds (default: 30).
         int auth_timeout_sec = 10; ///< Timeout for authentication in seconds (default: 10).
+        unsigned short timeout_sec = 30; ///< Timeout for idle connections in seconds (default: 30).
     } server;
 
     /**
