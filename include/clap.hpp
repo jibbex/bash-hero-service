@@ -95,7 +95,7 @@ constexpr bool is_void_ptr_v = std::is_same_v<T, void*>;
  */
 template<typename T>
 T parse_value(const char* str) {
-    if constexpr (std::is_same_v<T, int>) {
+    if constexpr (std::is_same_v<T, int> || std::is_same_v<T, std::uint16_t>) {
         return std::stoi(str);
     } else if constexpr (std::is_same_v<T, std::string>) {
         return std::string(str);
@@ -232,11 +232,20 @@ public:
  * verbosity, configuration file path, and a help flag.
  */
 inline struct Options {
-    Arg<int> port = {"port", 8080}; ///< Port for the WebSocket server (default: 8080).
+    constexpr static std::uint16_t DEFAULT_PORT = 8080u; ///< Default Port for the WebSocket server.
+    Arg<std::uint16_t> port = {"port", DEFAULT_PORT}; ///< Port for the WebSocket server (default: 8080).
     Arg<std::string> host = {"host", "localhost"}; ///< Host for the WebSocket server (default: "localhost").
     Arg<bool> verbose = {"verbose", false}; ///< Enable verbose logging (default: false).
     Arg<std::string> config_file = {"config", "config/server_config.json"}; ///< Path to the configuration file (default: "config/server_config.json").
     Arg<void*> help = {"help", nullptr}; ///< Help option, no value needed (default: nullptr).
+    /**
+     * \brief Checks if the current port value is the default port.
+     * \retval true if the port value is the default port.
+     * \retval false otherwise.
+     */
+    constexpr bool is_default_port() const noexcept {
+        return port.value == DEFAULT_PORT;
+    }
 } OPTIONS; // Global Options object
 
 /**

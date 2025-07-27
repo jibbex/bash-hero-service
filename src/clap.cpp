@@ -23,10 +23,11 @@ Config parse_args(const int argc, char* argv[], const std::unique_ptr<ArgRegistr
     }
 
     Config config = Config::load_from_file(OPTIONS.config_file.value);
-
-    config.server.port = OPTIONS.port.value;
-    config.server.host = OPTIONS.host.value;
     config.verbose = OPTIONS.verbose.value;
+    if (!OPTIONS.is_default_port()) {
+        spdlog::debug("PORT: {}\nCONFIG PORT: {}", OPTIONS.port, config.server.port);
+        config.server.port = OPTIONS.port.value;
+    }
 
     return config;
 }
