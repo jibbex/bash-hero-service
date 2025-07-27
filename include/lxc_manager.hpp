@@ -3,7 +3,6 @@
 #include <string>
 #include <memory>
 #include <liburing.h>
-#include <functional>
 #include <optional>
 #include <vector>
 #include <iostream>
