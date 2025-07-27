@@ -231,13 +231,13 @@ public:
  * It provides default values for all supported options, such as server port, host,
  * verbosity, configuration file path, and a help flag.
  */
-struct Options {
+inline struct Options {
     Arg<int> port = {"port", 8080}; ///< Port for the WebSocket server (default: 8080).
     Arg<std::string> host = {"host", "localhost"}; ///< Host for the WebSocket server (default: "localhost").
     Arg<bool> verbose = {"verbose", false}; ///< Enable verbose logging (default: false).
     Arg<std::string> config_file = {"config", "config/server_config.json"}; ///< Path to the configuration file (default: "config/server_config.json").
     Arg<void*> help = {"help", nullptr}; ///< Help option, no value needed (default: nullptr).
-};
+} OPTIONS; // Global Options object
 
 /**
  * \brief Parses command-line arguments and returns an `Config` object.
@@ -248,8 +248,9 @@ struct Options {
  *
  * \param argc The number of command-line arguments.
  * \param argv The array of command-line argument strings.
+ * \param registry A reference to a unique pointer of an `ArgRegistry` instance.
  * \return An `Config` object populated with the parsed options.
  */
-Config parse_args(int argc, char* argv[]);
+Config parse_args(const int argc, char* argv[], const std::unique_ptr<ArgRegistry>& registry);
 
 } // namespace bash_hero
