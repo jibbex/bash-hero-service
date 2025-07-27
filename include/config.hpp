@@ -3,6 +3,8 @@
 #include <string>
 #include <string_view>
 
+#include "spdlog/spdlog.h"
+
 namespace bash_hero {
 
 /**
@@ -62,16 +64,43 @@ struct Config {
     } authentication;
 
     /**
+     * \struct Logging
+     * \brief Configuration for logging settings.
+     *
+     * Contains settings related to logging, including log levels, formats,
+     * and whether to enable console or file logging.
+     */
+    struct Logging {
+        spdlog::level::level_enum level = spdlog::level::info; ///< Default log level (default: info).
+        std::string_view log_file = "bash-hero.log"; ///< Default log file name.
+        std::string log_format = "[%Y-%m-%d %H:%M:%S] [%l] %v"; ///< Default log format.
+        std::string console_format = "[%Y-%m-%d %H:%M %S] [%l] %v"; ///< Console log format.
+        bool enable_console = true; ///< Enable console logging (default: true).
+        bool enable_file = false; ///< Enable file logging (default: false).
+    } logging;
+
+    /**
      * \brief Loads configuration from a JSON file.
      *
      * Reads configuration parameters from a JSON file and populates the Config struct.
      * If a parameter is missing in the file, the default value is retained.
      *
      * \param filename The path to the configuration file.
-     * \return Config A Config object populated with values from the file or defaults.
+     * \retval Config A Config object populated with values from the file or defaults.
      * \throws std::runtime_error If the file cannot be opened or parsed.
      */
     static Config load_from_file(std::string_view filename);
+
+    /**
+     * \brief Converts a string representation of a log level to the corresponding spdlog level.
+     *
+     * This function maps string representations of log levels (e.g., "info", "debug", "error")
+     * to the corresponding `spdlog::level::level_enum` values.
+     *
+     * \param level The string representation of the log level.
+     * \retval spdlog::level::level_enum The corresponding log level enum value.
+     */
+    static spdlog::level::level_enum get_level(const std::string_view level);
 };
 
 } // namespace bash_hero
