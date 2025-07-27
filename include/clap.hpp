@@ -23,8 +23,8 @@ Usage: bash-hero-service [OPTIONS]
 Options:
   --port <port>                Port for the WebSocket server (default: 8080).
   --host <host>                Host for the WebSocket server (default: "localhost").
-  --verbose                    Enable verbose logging (default: false).
   --config <file>              Path to the configuration file (default: "config/server_config.json").
+  --verbose                    Enable verbose logging (default: false).
   --help                       Show this help message and exit.
 )";
 
@@ -48,7 +48,7 @@ struct Arg {
      * Prepends "--" to the argument's name to form a standard command-line option string.
      * For example, if `name` is "verbose", this method returns "--verbose".
      *
-     * \return A string representing the command-line option.
+     * \retval A string representing the command-line option.
      */
     [[nodiscard]] std::string get_opt() const {
         return "--" + name;
@@ -62,7 +62,7 @@ struct Arg {
      * relational operators (`<`, `<=`, `>`, `>=`, `==`, `!=`).
      *
      * \param other The other `Arg` object to compare with.
-     * \return A boolean value indicating the result of the comparison.
+     * \retval A boolean value indicating the result of the comparison.
      */
     constexpr bool operator<=>(const Arg& other) const {
         return value <=> other.value && name <=> other.name;
@@ -77,7 +77,7 @@ struct Arg {
  * such as flags or help options.
  *
  * \tparam T The type to check.
- * \return True if `T` is a `void*`, false otherwise.
+ * \retval True if `T` is a `void*`, false otherwise.
  */
 template<typename T>
 constexpr bool is_void_ptr_v = std::is_same_v<T, void*>;
@@ -91,7 +91,7 @@ constexpr bool is_void_ptr_v = std::is_same_v<T, void*>;
  *
  * \tparam T The type to parse the value into.
  * \param str The string representation of the value to parse.
- * \return The parsed value of type `T`.
+ * \retval The parsed value of type `T`.
  */
 template<typename T>
 T parse_value(const char* str) {
@@ -117,7 +117,8 @@ T parse_value(const char* str) {
  * or options without associated values. For all other types, it returns true.
  *
  * \tparam T The type to check.
- * \return True if `T` requires a value, false otherwise.
+ * \retval True if `T` requires a value.
+ * \retval False otherwise.
  */
 template<typename T>
 constexpr bool requires_value() {
@@ -138,7 +139,8 @@ constexpr bool requires_value() {
  * \param argv The array of command-line arguments.
  * \param i The index of the current argument in `argv`.
  * \param argc The total number of command-line arguments.
- * \return True if the argument was processed successfully, false otherwise.
+ * \retval True if the argument was processed successfully.
+ * \retval False otherwise.
  */
 template<typename T>
 bool process_arg(Arg<T>& arg, std::string_view current_arg, char* argv[], int& i, const int argc) {
@@ -217,7 +219,7 @@ public:
      * might be incremented by a processor if it consumes additional arguments
      * (e.g., an argument name followed by its value).
      * \param argc The total number of command-line arguments.
-     * \return `true` if the argument was successfully processed by any registered
+     * \retval `true` if the argument was successfully processed by any registered
      * processor, `false` otherwise.
      */
     bool process(std::string_view arg, char* argv[], int& i, int argc);
@@ -258,7 +260,7 @@ inline struct Options {
  * \param argc The number of command-line arguments.
  * \param argv The array of command-line argument strings.
  * \param registry A reference to a unique pointer of an `ArgRegistry` instance.
- * \return An `Config` object populated with the parsed options.
+ * \retval An `Config` object populated with the parsed options.
  */
 Config parse_args(const int argc, char* argv[], const std::unique_ptr<ArgRegistry>& registry);
 
