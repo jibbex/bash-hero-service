@@ -7,9 +7,6 @@
 
 namespace {
 
-constexpr size_t MAX_PAYLOAD_LEN = 0x4000;
-constexpr size_t MAX_BACKPRESSURE = 0x100000;
-
 auto get_str_thread_id() {
     std::stringstream stream;
     stream << std::this_thread::get_id();
@@ -20,9 +17,21 @@ auto get_str_thread_id() {
 
 namespace bash_hero {
 
-Server::Server(const Config &config) noexcept: config {config} {
-    on_open = [this](uWS::WebSocket<false, true, PerSocketData> *ws) {
-        ws->send("'HOLA");
+Server::Server(const Config &config) noexcept: config {config}, next_id {1} {
+    on_open = [this](WebSocket *ws) {
+        const auto& data = ws->getUserData();
+        data->id = next_id++;
+        data->message_received_count = 0;
+        spdlog::debug("Client connected: {} (ID: {})",
+            ws->getRemoteAddressAsText(), data->id);
+    };
+    on_message = [this](WebSocket *ws, const std::string_view message, uWS::OpCode opCode) {
+        ws->send(message, opCode);
+    };
+    on_drain = [this](WebSocket *ws) {
+        if (ws->getBufferedAmount() < MAX_BACKPRESSURE) {
+
+        }
     };
 }
 
@@ -37,21 +46,11 @@ void Server::run() const noexcept {
                 .maxBackpressure = MAX_BACKPRESSURE,
                 .upgrade = nullptr,
                 .open = on_open,
-                .message = [](auto *ws, std::string_view message, uWS::OpCode opCode) {
-                    ws->send(message, opCode);
-                },
-                .drain = [](auto */*ws*/) {
-                    /* Check getBufferedAmount here */
-                },
-                .ping = [](auto */*ws*/, std::string_view) {
-
-                },
-                .pong = [](auto */*ws*/, std::string_view) {
-
-                },
-                .close = [](auto */*ws*/, int /*code*/, std::string_view /*message*/) {
-
-                }
+                .message = on_message,
+                .drain = on_drain,
+                .ping = on_ping,
+                .pong = on_pong,
+                .close = on_close
             }).listen(config.server.port, [this](const auto *listen_socket) {
                 if (listen_socket) {
                     spdlog::info("Thread {} Server listening on port {}",
@@ -71,6 +70,24 @@ void Server::run() const noexcept {
             thread->join();
         }
     });
+}
+
+void Server::try_send(WebSocket *ws, PerSocketData *data) const noexcept {
+    if (ws->getBufferedAmount() < MAX_BACKPRESSURE) {
+        while (!data->message_queue.empty() && ws->getBufferedAmount() < MAX_BACKPRESSURE) {
+            if (const auto &msg = data->message_queue.front(); ws->send(msg.data, msg.opCode)) {
+                data->message_queue.pop();
+            } else {
+                spdlog::warn("Thread {} failed to send message: {}",
+                    get_str_thread_id(),
+                    msg);
+                break;
+            }
+        }
+    } else {
+        spdlog::warn("Thread {} backpressure limit reached, not sending messages",
+            get_str_thread_id());
+    }
 }
 
 }
