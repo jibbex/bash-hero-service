@@ -26,7 +26,7 @@ struct MessageQueue {
  * connected via WebSocket.
  */
 struct PerSocketData {
-    std::string id;                        ///< Unique identifier for the WebSocket connection.
+    std::array<char, 36> id;                ///< Unique identifier for the WebSocket connection.
     uint64_t message_received_count;        ///< Counter for messages received.
     std::queue<MessageQueue> message_queue; ///< Queue of messages to be sent to the client.
 };
