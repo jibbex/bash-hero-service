@@ -124,6 +124,13 @@ FetchContent_Declare(
     GIT_SHALLOW ON
 )
 
+FetchContent_Declare(
+    uuid_v4
+    GIT_REPOSITORY https://github.com/crashoz/uuid_v4.git
+    GIT_TAG v1.0.0
+    GIT_SHALLOW ON
+)
+
 # Fetch Argon2 if not found system-wide
 if(NOT ARGON2_FOUND AND NOT ARGON2_LIBRARY)
     FetchContent_Declare(
@@ -142,6 +149,7 @@ FetchContent_MakeAvailable(usockets)
 FetchContent_MakeAvailable(uwebsockets)
 #FetchContent_MakeAvailable(libpty)
 FetchContent_MakeAvailable(jwt_cpp)
+FetchContent_MakeAvailable(uuid_v4)
 
 # Handle Argon2
 if(NOT ARGON2_FOUND AND NOT ARGON2_LIBRARY)
@@ -227,8 +235,8 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${LXC_INCLUDE_DIRS}
     ${ARGON2_INCLUDE_DIRS}
     ${libpty_SOURCE_DIR}
-    src
-    include
+    ${uuid_v4_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/include
 )
 
 # Compile definitions
@@ -277,6 +285,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Threads::Threads
     ${LXC_LIBRARIES}
     ${ARGON2_LIBRARIES}
+    ${uuid_v4_LIBRARIES}
     dl
     util  # for pty functions
     rt    # for real-time extensions

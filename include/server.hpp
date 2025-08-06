@@ -9,6 +9,8 @@
 
 #include <queue>
 
+#include "uuid_v4.h"
+
 namespace bash_hero {
 
 struct MessageQueue {
@@ -24,8 +26,8 @@ struct MessageQueue {
  * connected via WebSocket.
  */
 struct PerSocketData {
-    uint32_t id;    ///< Unique identifier for the WebSocket connection.
-    uint64_t message_received_count; ///< Counter for messages received.
+    std::string id;                        ///< Unique identifier for the WebSocket connection.
+    uint64_t message_received_count;        ///< Counter for messages received.
     std::queue<MessageQueue> message_queue; ///< Queue of messages to be sent to the client.
 };
 

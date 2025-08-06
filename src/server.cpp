@@ -13,7 +13,7 @@ auto get_str_thread_id() {
     return stream.str();
 }
 
-static uint64_t current_id = 0; ///< Global counter for generating unique WebSocket IDs.
+static UUIDv4::UUIDGenerator<std::mt19937_64> uuid_gen {};
 
 }
 
@@ -60,9 +60,9 @@ void Server::run() const noexcept {
 
 void Server::on_open(WebSocket* ws) {
     const auto data = ws->getUserData();
-    data->id = ++current_id; // Assign a unique ID to the WebSocket connection
-    data->message_received_count = 0; // Initialize message count
-    data->message_queue = {}; // Initialize the message queue
+    data->id = uuid_gen.getUUID().str(); // Assign a unique ID to the WebSocket connection
+    data->message_received_count = 0;    // Initialize message count
+    data->message_queue = {};         // Initialize the message queue
     spdlog::debug("Client connected: {} (ID: {})",
         ws->getRemoteAddressAsText(), data->id);
 }
@@ -108,12 +108,12 @@ void Server::on_drain(WebSocket *ws) {
 void Server::try_send(WebSocket *ws, PerSocketData *data) {
     if (ws->getBufferedAmount() < MAX_BACKPRESSURE) {
         while (!data->message_queue.empty() && ws->getBufferedAmount() < MAX_BACKPRESSURE) {
-            if (const auto &msg = data->message_queue.front(); ws->send(msg.data, msg.opCode)) {
+            if (const auto &[message, opCode] = data->message_queue.front(); ws->send(message, opCode)) {
                 data->message_queue.pop();
             } else {
                 spdlog::warn("Thread {} failed to send message: {}",
                     get_str_thread_id(),
-                    msg.data);
+                    message);
                 break;
             }
         }
