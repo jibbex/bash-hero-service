@@ -13,27 +13,13 @@ auto get_str_thread_id() {
     return stream.str();
 }
 
+static uint64_t current_id = 0; ///< Global counter for generating unique WebSocket IDs.
+
 }
 
 namespace bash_hero {
 
-Server::Server(const Config &config) noexcept: config {config}, next_id {1} {
-    on_open = [this](WebSocket *ws) {
-        const auto& data = ws->getUserData();
-        data->id = next_id++;
-        data->message_received_count = 0;
-        spdlog::debug("Client connected: {} (ID: {})",
-            ws->getRemoteAddressAsText(), data->id);
-    };
-    on_message = [this](WebSocket *ws, const std::string_view message, uWS::OpCode opCode) {
-        ws->send(message, opCode);
-    };
-    on_drain = [this](WebSocket *ws) {
-        if (ws->getBufferedAmount() < MAX_BACKPRESSURE) {
-
-        }
-    };
-}
+Server::Server(const Config &config) noexcept: config {config} {}
 
 void Server::run() const noexcept {
     std::vector<std::thread*> threads(std::thread::hardware_concurrency());
@@ -72,7 +58,54 @@ void Server::run() const noexcept {
     });
 }
 
-void Server::try_send(WebSocket *ws, PerSocketData *data) const noexcept {
+void Server::on_open(WebSocket* ws) {
+    const auto data = ws->getUserData();
+    data->id = ++current_id; // Assign a unique ID to the WebSocket connection
+    data->message_received_count = 0; // Initialize message count
+    data->message_queue = {}; // Initialize the message queue
+    spdlog::debug("Client connected: {} (ID: {})",
+        ws->getRemoteAddressAsText(), data->id);
+}
+
+void Server::on_close(WebSocket *ws, int code, std::string_view message) {
+    PerSocketData *data = ws->getUserData();
+    spdlog::debug("Client disconnected: {} (ID: {}) with code {} and message: {}",
+        ws->getRemoteAddressAsText(), data->id, code, message);
+}
+
+void Server::on_ping(WebSocket *ws, std::string_view message) {
+    PerSocketData *data = ws->getUserData();
+    data->message_received_count++;
+    spdlog::debug("Received ping from client {} (ID: {}): {}",
+        ws->getRemoteAddressAsText(), data->id, message);
+    data->message_queue.emplace(message, uWS::OpCode::PONG);
+    try_send(ws, data);
+}
+
+void Server::on_pong(WebSocket *ws, std::string_view message) {
+    PerSocketData *data = ws->getUserData();
+    data->message_received_count++;
+    spdlog::debug("Received pong from client {} (ID: {}): {}",
+        ws->getRemoteAddressAsText(), data->id, message);
+};
+
+void Server::on_message(WebSocket *ws, const std::string_view message, const uWS::OpCode op_code) {
+    PerSocketData *data = ws->getUserData();
+    data->message_received_count++;
+    spdlog::debug("Received message from client {} (ID: {}): {}",
+        ws->getRemoteAddressAsText(), data->id, message);
+    data->message_queue.push({message, op_code});
+    try_send(ws, data);
+}
+
+void Server::on_drain(WebSocket *ws) {
+    PerSocketData *data = ws->getUserData();
+    spdlog::debug("Drain event for client {} (ID: {})",
+        ws->getRemoteAddressAsText(), data->id);
+    try_send(ws, data);
+}
+
+void Server::try_send(WebSocket *ws, PerSocketData *data) {
     if (ws->getBufferedAmount() < MAX_BACKPRESSURE) {
         while (!data->message_queue.empty() && ws->getBufferedAmount() < MAX_BACKPRESSURE) {
             if (const auto &msg = data->message_queue.front(); ws->send(msg.data, msg.opCode)) {
@@ -80,7 +113,7 @@ void Server::try_send(WebSocket *ws, PerSocketData *data) const noexcept {
             } else {
                 spdlog::warn("Thread {} failed to send message: {}",
                     get_str_thread_id(),
-                    msg);
+                    msg.data);
                 break;
             }
         }

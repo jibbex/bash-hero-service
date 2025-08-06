@@ -80,56 +80,88 @@ public:
     void run() const noexcept;
 private:
     const Config& config; ///< Reference to the application's configuration.
-    std::uint32_t next_id; ///< Counter for generating unique WebSocket IDs.
     /**
-     * \brief Attempts to send messages from the queue to the WebSocket client.
+     * \brief Handles a ping message received from a WebSocket client.
      *
-     * This function checks the message queue for the WebSocket connection and sends
-     * messages if the buffer is not full. It handles backpressure by checking the
-     * buffered amount before sending.
+     * This function processes a ping message by incrementing the message count
+     * for the client, logging the received ping, and adding a corresponding pong
+     * message to the client's message queue. It then attempts to send messages
+     * from the queue using the try_send function.
      *
-     * \param ws Pointer to the WebSocket instance.
-     * \param data Pointer to the PerSocketData associated with the WebSocket.
+     * \param ws Pointer to the WebSocket instance that received the ping.
+     * \param message The ping message received from the client.
      */
-    static void try_send(WebSocket* ws, PerSocketData* data) const noexcept;
+    static void on_ping(WebSocket* ws, std::string_view message);
     /**
-     * \brief Callback function executed when a new WebSocket connection is opened.
+     * \brief Handles a pong message received from a WebSocket client.
      *
-     * This function is responsible for initial handshakes or sending welcome messages
-     * to newly connected clients.
+     * This function processes a pong message by incrementing the message count
+     * for the client and logging the received pong message along with the client's
+     * remote address and unique ID.
+     *
+     * \param ws Pointer to the WebSocket instance that received the pong.
+     * \param message The pong message received from the client.
      */
-    std::function<void(WebSocket*)> on_open;
+    static void on_pong(WebSocket* ws, std::string_view message);
     /**
-     * \brief Callback function executed when a message is received from a WebSocket client.
+     * \brief Handles a new WebSocket connection.
      *
-     * This function processes incoming messages and can send responses back to the client.
+     * This function is called when a new WebSocket client connects to the server.
+     * It assigns a unique ID to the client, initializes the message count to zero,
+     * and logs the connection details.
+     *
+     * \param ws Pointer to the WebSocket instance representing the connected client.
      */
-    std::function<void(WebSocket*, std::string_view, uWS::OpCode)> on_message;
+    static void on_open(WebSocket* ws);
     /**
-     * \brief Callback function executed when a WebSocket connection is closed.
+     * \brief Handles the closure of a WebSocket connection.
      *
-     * This function handles cleanup or logging when a client disconnects.
+     * This function is called when a WebSocket client disconnects from the server.
+     * It logs the disconnection details, including the client's remote address,
+     * unique ID, disconnection code, and message. Additionally, it cleans up
+     * the user data associated with the WebSocket connection.
+     *
+     * \param ws Pointer to the WebSocket instance that was closed.
+     * \param code The disconnection code provided by the client.
+     * \param message The disconnection message provided by the client.
      */
-    std::function<void(WebSocket*, int, std::string_view)> on_close;
+    static void on_close(WebSocket* ws, int code, std::string_view message);
     /**
-     * \brief Callback function executed when the WebSocket's send buffer is drained.
+     * \brief Handles incoming messages from a WebSocket client.
      *
-     * This function can be used to manage backpressure and ensure that messages are sent
-     * when the buffer is ready.
+     * This function processes a message received from a WebSocket client. It increments
+     * the message count for the client, logs the received message, and adds it to the
+     * client's message queue. Afterward, it attempts to send messages from the queue
+     * using the try_send function.
+     *
+     * \param ws Pointer to the WebSocket instance that received the message.
+     * \param message The message received from the client.
+     * \param op_code The operation code of the received message.
      */
-    std::function<void(WebSocket*)> on_drain;
+    static void on_message(WebSocket* ws, std::string_view message, uWS::OpCode op_code);
     /**
-     * \brief Callback function executed when a ping frame is received from a WebSocket client.
+     * \brief Handles the drain event for a WebSocket connection.
      *
-     * This function can be used to respond to ping frames or perform health checks.
+     * This function is called when the WebSocket's send buffer is drained,
+     * indicating that the server can attempt to send more messages to the client.
+     * It logs the drain event and invokes the try_send function to process
+     * the client's message queue.
+     *
+     * \param ws Pointer to the WebSocket instance that triggered the drain event.
      */
-    std::function<void(WebSocket*, std::string_view)> on_ping;
+    static void on_drain(WebSocket* ws);
     /**
-     * \brief Callback function executed when a pong frame is received from a WebSocket client.
-     *
-     * This function can be used to handle pong responses, typically in response to ping frames.
-     */
-    std::function<void(WebSocket*, std::string_view)> on_pong;
+    * \brief Attempts to send messages from the WebSocket's message queue.
+    *
+    * This function checks if the WebSocket's buffered amount is below the
+    * maximum backpressure limit. If so, it iterates through the message queue
+    * and sends messages until the queue is empty or the backpressure limit is reached.
+    * If a message fails to send, the function logs a warning and stops processing.
+    *
+    * \param ws Pointer to the WebSocket instance.
+    * \param data Pointer to the PerSocketData associated with the WebSocket.
+    */
+    static void try_send(WebSocket* ws, PerSocketData* data);
 };
 
 }
