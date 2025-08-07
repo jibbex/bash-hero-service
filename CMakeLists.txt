@@ -47,6 +47,11 @@ if(NOT LXC_FOUND)
     message(FATAL_ERROR "LXC library not found. Please install liblxc-dev")
 endif()
 
+pkg_check_modules(LIBURING REQUIRED liburing)
+if(NOT LIBURING_FOUND)
+    message(FATAL_ERROR "io_uring library not found. Please install liburing-dev")
+endif()
+
 # Find Argon2 library for password hashing
 pkg_check_modules(ARGON2 libargon2)
 if(NOT ARGON2_FOUND)
@@ -208,11 +213,11 @@ target_link_libraries(usockets_static PRIVATE
 
 # Main executable
 add_executable(${PROJECT_NAME}
-    src/main.cpp
-    src/config.cpp
-    src/session.cpp
-    src/clap.cpp
-    src/server.cpp
+    ${CMAKE_SOURCE_DIR}/src/main.cpp
+    ${CMAKE_SOURCE_DIR}/src/config.cpp
+    ${CMAKE_SOURCE_DIR}/src/session.cpp
+    ${CMAKE_SOURCE_DIR}/src/clap.cpp
+    ${CMAKE_SOURCE_DIR}/src/server.cpp
     #    src/websocket_server.cpp
     #    src/session_manager.cpp
     #    src/container_manager.cpp
@@ -284,6 +289,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     ZLIB::ZLIB
     Threads::Threads
     ${LXC_LIBRARIES}
+    ${LIBURING_LIBRARIES}
     ${ARGON2_LIBRARIES}
     ${uuid_v4_LIBRARIES}
     dl
@@ -291,7 +297,11 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     rt    # for real-time extensions
 )
 
-target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_include_directories(${PROJECT_NAME} PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${LIBURING_INCLUDE_DIRS}
+    /usr/include/lib
+)
 
 # Installation
 install(TARGETS ${PROJECT_NAME}
