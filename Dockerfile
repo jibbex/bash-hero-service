@@ -40,9 +40,10 @@ RUN mkdir -p build && cd build && \
     -DCMAKE_C_COMPILER=gcc \
     -DCMAKE_CXX_FLAGS="-O3 -DNDEBUG" \
     -DCMAKE_INSTALL_PREFIX=/usr/local \
+    -DCMAKE_FIND_ROOT_PATH=/usr/lib/x86_64-linux-gnu \
     ..
 
-RUN cd build && ninja -j$(nproc) -v
+ RUN cd build && ninja -j$(nproc) -v
 
 RUN strip build/bash_hero_service
 
