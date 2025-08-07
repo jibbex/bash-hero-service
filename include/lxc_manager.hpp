@@ -5,7 +5,7 @@
 
 #include <string>
 #include <memory>
-#include <io_uring/internal.h>
+#include <liburing.h>
 #include <vector>
 #include <iostream>
 #include <thread>
@@ -43,6 +43,7 @@ enum class UringOpType {
     READ_STDOUT,  ///< Reading from the standard output of a container.
     READ_STDERR,  ///< Reading from the standard error of a container.
     WRITE_STDIN,  ///< Writing to the standard input of a container.
+    TIMEOUT,      ///< Timeout happened
     CLEANUP       ///< Cleanup operation for session management.
 };
 
@@ -218,6 +219,17 @@ private:
       */
      static constexpr int RING_SIZE = 256;
 
+    /**
+     * \brief Pool of user data objects for io_uring operations.
+     */
+    std::vector<std::unique_ptr<UringUserData>> user_data_pool;
+
+    /**
+     * \brief Mutex for synchronizing access to the user data pool.
+     */
+    std::mutex user_data_mutex;
+
+
 public:
      /**
       * \brief Constructs an LxcManager instance.
@@ -295,6 +307,49 @@ public:
     }
 
     /**
+    * \brief Attaches to the LXC container and starts a bash shell.
+    *
+    * This function sets up the environment variables for the bash shell,
+    * such as TERM, PS1, HOME, and PATH. It then executes the bash shell in
+    * interactive mode. If the execution fails, it exits with an error code.
+    *
+    * \param payload Pointer to the payload data (not used in this context).
+    *
+    * \retval 0 on success, exits with an error code on failure.
+    */
+    static int attach_function(void* payload) {
+        setenv("TERM", "xterm-256color", 1);
+        setenv("PS1", "\\u@\\h:\\w$ ", 1);
+        setenv("HOME", "/root", 1);
+        setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1);
+
+        execl("/bin/bash", "bash", "-i", nullptr);
+        exit(1);
+    }
+
+    /**
+     * \brief Submits a timeout operation to the io_uring instance.
+     *
+     * This function prepares and submits a timeout Submission Queue Entry (SQE)
+     * to the `io_uring` instance. This timeout is used to periodically trigger
+     * the cleanup of expired sessions.
+     */
+    void submit_timeout_operation() {
+        struct io_uring_sqe* sqe = io_uring_get_sqe(&ring);
+        if (!sqe) return;
+
+        struct __kernel_timespec ts {};
+        ts.tv_sec = CLEANUP_INTERVAL_MS / 1000;
+        ts.tv_nsec = (CLEANUP_INTERVAL_MS % 1000) * 1000000;
+
+        UringUserData* user_data = allocate_user_data(UringOpType::TIMEOUT, 0, 0);
+
+        io_uring_prep_timeout(sqe, &ts, 0, 0);
+        io_uring_sqe_set_data(sqe, user_data);
+    }
+
+
+    /**
      * \brief Destroys the container session associated with the specified WebSocket.
      *
      * This method cleans up and removes the container session associated with the
@@ -352,12 +407,62 @@ public:
 
 private:
     /**
+     * \brief Initializes the io_uring instance.
+     *
+     * This function sets up the `io_uring` queue with a specified size. It checks
+     * for `IORING_FEAT_FAST_POLL` support and logs relevant information or errors.
+     * This is typically called during the construction of the `LxcManager`.
+     *
+     * \throws std::runtime_error if `io_uring` initialization fails.
+     */
+    void initialize_io_uring() {
+        if (auto result = io_uring_queue_init(RING_SIZE, &ring, 0); result < 0) {
+            throw std::runtime_error("Failed to initialize io_uring: " + std::string(strerror(-result)));
+        }
+
+        if (!(ring.features & IORING_FEAT_FAST_POLL)) {
+            spdlog::warn("IORING_FEAT_FAST_POLL is not supported");
+        }
+
+        spdlog::info("io_uring initialized with queue size {}", RING_SIZE);
+    }
+
+    /**
+     * \brief Allocates and initializes a `UringUserData` object from the pool.
+     *
+     * This function attempts to reuse an existing `UringUserData` object from the pool.
+     * If no suitable object is available, it allocates a new one. It sets the operation
+     * type, session ID, and file descriptor for the user data.
+     *
+     * \param op_type The type of the io_uring operation.
+     * \param session_id The ID of the session associated with the operation.
+     * \param fd The file descriptor involved in the operation.
+     * \return A pointer to the allocated `UringUserData` object.
+     */
+    UringUserData* allocate_user_data(UringOpType op_type, int session_id, int fd) {
+        std::lock_guard<std::mutex> lock(user_data_mutex);
+
+        auto user_data = std::make_unique<UringUserData>();
+        user_data->op_type = op_type;
+        user_data->session_id = session_id;
+        user_data->file_descriptor = fd; // Corrected member name
+        user_data->buffer = nullptr;
+        user_data->buffer_size = 0;
+
+        UringUserData* ptr = user_data.get();
+        user_data_pool.push_back(std::move(user_data));
+
+        return ptr;
+    }
+
+
+    /**
      * \brief Initializes an LXC container for the given session.
      *
      * \param session Pointer to the ContainerSession to initialize.
      * \return true if initialization was successful, false otherwise.
      */
-    bool initialize_container(ContainerSession* session) {
+    static bool initialize_container(ContainerSession* session) {
         session->container.reset(lxc_container_new(session->container_name.c_str(), nullptr));
         if (!session->container) {
             spdlog::error("Failed to create container handle for {}", session->container_name);
@@ -398,9 +503,7 @@ private:
                                            &session->attach_pid);
 
         if (ret != 0) {
-            spdlog::error("Failed to attach to container {}: {}",
-                session->container_name,
-                lxc_strerror(session->container.get()->get_errno()));
+            spdlog::error("Failed to attach to container {}", session->container_name);
             close(stdin_pipe[0]); close(stdin_pipe[1]);
             close(stdout_pipe[0]); close(stdout_pipe[1]);
             close(stderr_pipe[0]); close(stderr_pipe[1]);

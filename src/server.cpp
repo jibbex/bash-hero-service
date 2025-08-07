@@ -13,11 +13,13 @@ auto get_str_thread_id() {
     return stream.str();
 }
 
-static UUIDv4::UUIDGenerator<std::mt19937_64> uuid_gen {};
+UUIDv4::UUIDGenerator<std::mt19937_64> uuid_gen {};
 
 }
 
 namespace bash_hero {
+
+LxcManager Server::lxc_manager = LxcManager();
 
 Server::Server(const Config &config) noexcept: config {config} {
     spdlog::info("Server initialized with configuration: port={}, timeout={}",

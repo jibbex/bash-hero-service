@@ -300,6 +300,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/include
     ${LIBURING_INCLUDE_DIRS}
+    /usr/include/lib
 )
 
 # Installation
