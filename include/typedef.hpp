@@ -5,6 +5,8 @@
 #include <array>
 #include "uuid_v4.h"
 #include "App.h"
+#include "fmt/core.h"
+
 
 namespace bash_hero {
 
@@ -23,6 +25,8 @@ using WebSocket = uWS::WebSocket<false, true, PerSocketData>;
  */
 using SessionId = size_t;
 
+static UUIDv4::UUIDGenerator<std::mt19937_64> uuid_gen {};
+
 /**
  * \class Uuid
  * \brief Lightweight wrapper for UUIDv4::UUID providing convenient operator overloads.
@@ -35,7 +39,12 @@ class Uuid final {
     UUIDv4::UUID uuid_; ///< The underlying UUID object.
 
 public:
-
+    /**
+     * \brief Default constructor that generates a new UUID.
+     *
+     * This constructor uses a thread-local UUID generator to create a new UUIDv4::UUID.
+     */
+    Uuid() : uuid_(std::move(uuid_gen.getUUID())) {}
     /**
      * \brief Constructs a Uuid object by copying a UUIDv4::UUID.
      * \param uuid The UUIDv4::UUID to copy.
@@ -73,7 +82,7 @@ public:
      * \return A hash value derived from the UUID's string representation.
      */
     operator size_t() const {
-        return std::hash<std::string>{}(uuid_.str());
+        return uuid_.hash();
     }
 
     /**
@@ -94,5 +103,6 @@ public:
      */
     [[nodiscard]] std::string str() const { return uuid_.str(); }
 };
+
 
 } // namespace bash_hero

@@ -13,8 +13,6 @@ auto get_str_thread_id() {
     return stream.str();
 }
 
-UUIDv4::UUIDGenerator<std::mt19937_64> uuid_gen {};
-
 }
 
 namespace bash_hero {
@@ -76,21 +74,21 @@ void Server::on_open(WebSocket* ws) {
     const auto data = ws->getUserData();
     data->message_received_count = 0;
     data->message_queue = {};
-    data->id = uuid_gen.getUUID().hash();
-    spdlog::debug("Client connected: {} (ID: {})",
+    data->id = Uuid();
+    spdlog::debug("Client connected: {} (ID: {:#016x})",
         ws->getRemoteAddressAsText(), data->id);
 }
 
 void Server::on_close(WebSocket *ws, int code, std::string_view message) {
     PerSocketData *data = ws->getUserData();
-    spdlog::debug("Client disconnected: {} (ID: {}) with code {} and message: {}",
+    spdlog::debug("Client disconnected: {} (ID: {:#016x}) with code {} and message: {}",
         ws->getRemoteAddressAsText(), data->id, code, message);
 }
 
 void Server::on_ping(WebSocket *ws, std::string_view message) {
     PerSocketData *data = ws->getUserData();
     data->message_received_count++;
-    spdlog::debug("Received ping from client {} (ID: {}): {}",
+    spdlog::debug("Received ping from client {} (ID: {:#016x}): {}",
         ws->getRemoteAddressAsText(), data->id, message);
     data->message_queue.emplace(std::string(message), uWS::OpCode::PONG);
     try_send(ws, data);
@@ -99,23 +97,23 @@ void Server::on_ping(WebSocket *ws, std::string_view message) {
 void Server::on_pong(WebSocket *ws, std::string_view message) {
     PerSocketData *data = ws->getUserData();
     data->message_received_count++;
-    spdlog::debug("Received pong from client {} (ID: {}): {}",
+    spdlog::debug("Received pong from client {} (ID: {:#016x}): {}",
         ws->getRemoteAddressAsText(), data->id, message);
 };
 
 void Server::on_message(WebSocket *ws, const std::string_view message, const uWS::OpCode op_code) {
     PerSocketData *data = ws->getUserData();
     data->message_received_count++;
-    spdlog::debug("Received message from client {} (ID: {}): {}",
+    spdlog::debug("Received message from client {} (ID: {:#016x}): {}",
         ws->getRemoteAddressAsText(), data->id, message);
 
     switch (auto cmd = get_cmd(message)) {
         case Cmd::INIT: {
             if (lxc_manager->create_session(ws, data->id)) {
-                spdlog::info("Session created for client {} (ID: {})",
+                spdlog::info("Session created for client {} (ID: {:#016x})",
                     ws->getRemoteAddressAsText(), data->id);
             } else {
-                spdlog::error("Failed to create session for client {} (ID: {})",
+                spdlog::error("Failed to create session for client {} (ID: {:#016x})",
                     ws->getRemoteAddressAsText(), data->id);
                 ws->close();
             }
@@ -124,7 +122,7 @@ void Server::on_message(WebSocket *ws, const std::string_view message, const uWS
         case Cmd::CLOSE: {
             lxc_manager->destroy_session(ws);
             ws->close();
-            spdlog::info("Session closed for client {} (ID: {})",
+            spdlog::info("Session closed for client {} (ID: {:#016x})",
                 ws->getRemoteAddressAsText(), data->id);
             break;
         }
@@ -138,7 +136,7 @@ void Server::on_message(WebSocket *ws, const std::string_view message, const uWS
             break;
         }
         default: {
-            spdlog::warn("Unknown command received from client {} (ID: {}): {}",
+            spdlog::warn("Unknown command received from client {} (ID: {:#016x}): {}",
                 ws->getRemoteAddressAsText(), data->id, message);
         }
     }
@@ -146,7 +144,7 @@ void Server::on_message(WebSocket *ws, const std::string_view message, const uWS
 
 void Server::on_drain(WebSocket *ws) {
     PerSocketData *data = ws->getUserData();
-    spdlog::debug("Drain event for client {} (ID: {})",
+    spdlog::debug("Drain event for client {} (ID: {:#016x})",
         ws->getRemoteAddressAsText(), data->id);
     try_send(ws, data);
 }

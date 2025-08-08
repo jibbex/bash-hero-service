@@ -25,6 +25,8 @@
 #include <lxc/attach_options.h>
 #include <lxc/lxccontainer.h>
 
+#include <fmt/format.h>
+
 #include "spdlog/spdlog.h"
 
 namespace bash_hero {
@@ -73,7 +75,7 @@ struct UringUserData {
  */
 struct ContainerSession {
     SessionId session_id; ///< Unique identifier for the session.
-    std::string user_id; ///< Identifier for the user associated with the session.
+    SessionId user_id; ///< Identifier for the user associated with the session.
     std::string container_name; ///< Name of the LXC container associated with the session.
 
     std::unique_ptr<struct lxc_container, decltype(&lxc_container_put)> container{nullptr, &lxc_container_put}; ///< Pointer to the LXC container instance with custom deleter.
@@ -107,13 +109,13 @@ struct ContainerSession {
     *
     * \throws std::runtime_error if the session cannot be initialized properly.
     */
-    ContainerSession(SessionId id, std::string_view user, std::string_view container_name)
-        : session_id(id),
-          user_id(user),
-          container_name(container_name),
-          stdout_buffer(std::make_unique<char[]>(BUFFER_SIZE)),
-          stderr_buffer(std::make_unique<char[]>(BUFFER_SIZE)),
-          last_activity(std::chrono::steady_clock::now()) {
+    ContainerSession(SessionId id, SessionId user, std::string_view container_name)
+        : session_id{id},
+          user_id{user},
+          container_name{container_name},
+          stdout_buffer{std::make_unique<char[]>(BUFFER_SIZE)},
+          stderr_buffer{std::make_unique<char[]>(BUFFER_SIZE)},
+          last_activity{std::chrono::steady_clock::now()} {
     }
 
     /**
@@ -202,7 +204,7 @@ private:
      /**
       * \brief io_uring instance for asynchronous I/O operations.
       */
-     struct io_uring ring{};
+     struct io_uring ring;
 
      /**
       * \brief Thread for running the io_uring event loop.
@@ -299,14 +301,15 @@ public:
     * \retval true if the session was successfully created, false otherwise.
     */
     bool create_session(WebSocket* ws, SessionId user_id) {
-        auto session_id = next_session_id.fetch_add(1);
-        auto session = std::make_unique<ContainerSession>(session_id, std::to_string(user_id), container_prefix + std::to_string(user_id));
+        SessionId session_id = Uuid();
+        auto container_name = fmt::format("{}{:#016x}", container_prefix, session_id);
+        auto session = std::make_unique<ContainerSession>(session_id, user_id, std::move(container_name));
 
         session->websocket = ws;
 
 
         if (!initialize_container(session.get())) {
-            spdlog::error("Failed to initialize container for session {}", session_id);
+            spdlog::error("Failed to initialize container for session {:#016x}", session_id);
             return false;
         }
 
@@ -316,7 +319,7 @@ public:
         submit_read_operation(sessions[session_id].get(), UringOpType::READ_STDOUT);
         submit_read_operation(sessions[session_id].get(), UringOpType::READ_STDERR);
 
-        spdlog::info("Created session {} for user {}", session_id, user_id);
+        spdlog::info("Created session {:#016x} for user {:#016x}", session_id, user_id);
         return true;
     }
 
@@ -341,7 +344,7 @@ public:
         if (auto session_it = sessions.find(session_id); session_it != sessions.end()) {
             session_it->second->cleanup();
             sessions.erase(session_it);
-            spdlog::debug("Destroyed session {}", session_id);
+            spdlog::debug("Destroyed session {:#016x}", session_id);
         }
     }
 
@@ -455,7 +458,7 @@ private:
      * \param fd The file descriptor associated with the operation (if applicable).
      * \retval UringUserData* A raw pointer to the allocated and stored UringUserData object.
      */
-    UringUserData* allocate_user_data(UringOpType op_type, int session_id, int fd) {
+    UringUserData* allocate_user_data(UringOpType op_type, SessionId session_id, int fd) {
         std::lock_guard<std::mutex> lock(user_data_mutex);
 
         auto user_data = std::make_unique<UringUserData>();
@@ -492,7 +495,7 @@ private:
 
         int stdin_pipe[2], stdout_pipe[2], stderr_pipe[2];
         if (pipe(stdin_pipe) == -1 || pipe(stdout_pipe) == -1 || pipe(stderr_pipe) == -1) {
-            spdlog::error("Failed to create pipes for container session {}", session->session_id);
+            spdlog::error("Failed to create pipes for container session {:#016x}", session->session_id);
             return false;
         }
 
@@ -698,7 +701,7 @@ private:
 
         } else if (result == 0) {
             // EOF - container died
-            spdlog::info("Container {} (session {}) has closed its output",
+            spdlog::info("Container {} (session {:#016x}) has closed its output",
                 session->container_name, user_data->session_id);
             session->active = false;
             if (session->websocket) {
@@ -707,7 +710,7 @@ private:
         } else {
             // Error
             if (result != -EAGAIN && result != -EWOULDBLOCK) {
-                spdlog::error("Read operation failed for session {}: {}",
+                spdlog::error("Read operation failed for session {:#016x}: {}",
                     user_data->session_id, strerror(-result));
             }
 
