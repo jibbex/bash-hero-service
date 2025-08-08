@@ -442,16 +442,18 @@ private:
     }
 
     /**
-     * \brief Allocates and initializes a `UringUserData` object from the pool.
+     * \brief Allocates and stores a new UringUserData instance.
      *
-     * This function attempts to reuse an existing `UringUserData` object from the pool.
-     * If no suitable object is available, it allocates a new one. It sets the operation
-     * type, session ID, and file descriptor for the user data.
+     * This function creates a new `UringUserData` object, initializes it with the provided operation type,
+     * session ID, and file descriptor, and stores it in an internal pool to ensure its lifetime is extended.
+     * A raw pointer to the stored object is returned for later use in io_uring operations.
      *
-     * \param op_type The type of the io_uring operation.
-     * \param session_id The ID of the session associated with the operation.
-     * \param fd The file descriptor involved in the operation.
-     * \return A pointer to the allocated `UringUserData` object.
+     * Thread safety is ensured via a mutex to protect concurrent access to the pool.
+     *
+     * \param op_type The type of io_uring operation this user data represents.
+     * \param session_id The ID of the session associated with this operation.
+     * \param fd The file descriptor associated with the operation (if applicable).
+     * \retval UringUserData* A raw pointer to the allocated and stored UringUserData object.
      */
     UringUserData* allocate_user_data(UringOpType op_type, int session_id, int fd) {
         std::lock_guard<std::mutex> lock(user_data_mutex);
@@ -463,10 +465,9 @@ private:
         user_data->buffer = nullptr;
         user_data->buffer_size = 0;
 
-        thread_local UringUserData* ptr = user_data.get();
+        auto ptr = user_data.get();
         user_data_pool.push_back(std::move(user_data));
-
-        return ptr;
+        return user_data_pool.back().get();
     }
 
 
