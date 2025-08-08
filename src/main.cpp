@@ -1,5 +1,6 @@
 #include <server.hpp>
 
+
 #include "config.hpp"
 #include "clap.hpp"
 #include "spdlog/spdlog.h"
@@ -14,14 +15,15 @@ int main(const int argc, char* argv[]) {
     registry->register_arg(OPTIONS.verbose);
     registry->register_arg(OPTIONS.config_file);
     const auto config = parse_args(argc, argv, registry);
-    const Server server {config};
     spdlog::set_pattern(config.logging.console_format);
+
     if (config.verbose) {
         spdlog::set_level(spdlog::level::debug);
     } else {
         spdlog::set_level(config.logging.level);
     }
 
+    const Server server{config};
     server.run();
 
     return 0;

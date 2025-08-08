@@ -24,10 +24,16 @@ Config parse_args(const int argc, char* argv[], const std::unique_ptr<ArgRegistr
 
     Config config = Config::load_from_file(OPTIONS.config_file.value);
     config.verbose = OPTIONS.verbose.value;
-    spdlog::debug("PORT: {0:d}\nCONFIG PORT: {0:d}", OPTIONS.port.value, config.server.port);
+
+    if (OPTIONS.verbose.value) {
+	    config.logging.level = spdlog::level::debug; 
+    }
+
     if (!OPTIONS.is_default_port()) {
         config.server.port = OPTIONS.port.value;
     }
+
+    spdlog::debug("PORT: {0:d}\nCONFIG PORT: {0:d}", OPTIONS.port.value, config.server.port);
 
     return config;
 }
