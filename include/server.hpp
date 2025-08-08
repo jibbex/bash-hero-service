@@ -104,7 +104,7 @@ private:
     };
 
     const Config& config; ///< Reference to the application's configuration.
-    static LxcManager lxc_manager; ///< Instance of the LXC manager for handling container sessions.
+    static LxcManager* lxc_manager; ///< Instance of the LXC manager for handling container sessions.
 
     /**
      * \brief Handles a ping message received from a WebSocket client.

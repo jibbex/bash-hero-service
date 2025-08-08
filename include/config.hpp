@@ -100,7 +100,7 @@ struct Config {
      * \param level The string representation of the log level.
      * \retval spdlog::level::level_enum The corresponding log level enum value.
      */
-    static spdlog::level::level_enum get_level(const std::string_view level);
+    static spdlog::level::level_enum get_level(std::string_view level);
 };
 
 } // namespace bash_hero

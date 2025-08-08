@@ -177,7 +177,7 @@ struct ContainerSession {
  * - Automatic cleanup of inactive sessions
  * - Thread-safe operations with proper synchronization
  */
-class LxcManager {
+class LxcManager final {
 private:
      /**
       * \brief Map of session IDs to their corresponding ContainerSession instances.
@@ -202,7 +202,7 @@ private:
      /**
       * \brief io_uring instance for asynchronous I/O operations.
       */
-     struct io_uring ring;
+     struct io_uring ring{};
 
      /**
       * \brief Thread for running the io_uring event loop.
@@ -230,23 +230,37 @@ private:
     std::mutex user_data_mutex;
 
 
+    /**
+     * \brief Private constructor for LxcManager (singleton pattern).
+     *
+     * Initializes the io_uring queue and starts the I/O processing thread.
+     * Throws an exception if io_uring fails to initialize.
+     */
+    LxcManager(): ring{} {
+        initialize_io_uring();
+        running = true;
+        uring_thread = std::thread(&LxcManager::run_io_uring_loop, this);
+    }
+
+
 public:
-     /**
-      * \brief Constructs an LxcManager instance.
-      *
-      * Initializes the io_uring instance and starts the asynchronous I/O event loop.
-      * This constructor sets up all necessary resources for managing container sessions.
-      *
-      * \throws std::runtime_error if io_uring initialization fails.
-      */
-     LxcManager() {
-         if (io_uring_queue_init(RING_SIZE, &ring, 0) < 0) {
-             throw std::runtime_error("Failed to initialize io_uring");
-         }
-         running = true;
-         uring_thread = std::thread(&LxcManager::run_io_uring_loop, this);
-         spdlog::info("LXC Manager initialized");
-     }
+    LxcManager (const LxcManager&) = delete; ///< Deleted copy constructor to prevent copying.
+    LxcManager& operator=(const LxcManager&) = delete; ///< Deleted copy assignment operator to prevent copying.
+    LxcManager(LxcManager&&) = delete; ///< Deleted move constructor to prevent moving.
+    LxcManager& operator=(LxcManager&&) = delete; ///< Deleted move assignment operator to prevent moving.
+
+    /**
+     * \brief Singleton instance accessor for LxcManager.
+     *
+     * This static method provides access to the singleton instance of LxcManager.
+     * It ensures that only one instance of LxcManager exists throughout the application.
+     *
+     * \return Pointer to the singleton instance of LxcManager.
+     */
+    static LxcManager *instance() {
+        static LxcManager instance;
+        return &instance;
+    }
 
      /**
       * \brief Destructor for LxcManager.
@@ -307,6 +321,64 @@ public:
     }
 
     /**
+     * \brief Destroys the container session associated with the specified WebSocket.
+     *
+     * This method cleans up and removes the container session associated with the
+     * provided WebSocket connection. It ensures that all resources are properly
+     * released and the session is removed from the manager's tracking structures.
+     *
+     * \param ws Pointer to the WebSocket connection whose session is to be destroyed.
+     */
+    void destroy_session(WebSocket* ws) {
+        auto it = ws_to_session.find(ws);
+        if (it == ws_to_session.end()) {
+            return;
+        }
+
+        SessionId session_id = it->second;
+        ws_to_session.erase(it);
+
+        if (auto session_it = sessions.find(session_id); session_it != sessions.end()) {
+            session_it->second->cleanup();
+            sessions.erase(session_it);
+            spdlog::debug("Destroyed session {}", session_id);
+        }
+    }
+
+    /**
+     * \brief Writes data to the container session associated with the specified WebSocket.
+     *
+     * This method submits an asynchronous write operation to send the provided data
+     * to the standard input of the container associated with the WebSocket connection.
+     * It also updates the session's last activity timestamp.
+     *
+     * \param ws Pointer to the WebSocket connection whose associated session will receive the data.
+     * \param data The data to be written to the container's standard input.
+     *
+     * \retval true if the write operation was successfully submitted, false otherwise.
+     */
+    bool write_to_session(WebSocket* ws, const std::string& data) {
+        auto it = ws_to_session.find(ws);
+        if (it == ws_to_session.end()) {
+            return false;
+        }
+
+        auto session_it = sessions.find(it->second);
+        if (session_it == sessions.end() || !session_it->second->active) {
+            return false;
+        }
+
+        ContainerSession* session = session_it->second.get();
+
+        submit_write_operation(session, data);
+        session->last_activity = std::chrono::steady_clock::now();
+
+        return true;
+    }
+
+private:
+
+    /**
     * \brief Attaches to the LXC container and starts a bash shell.
     *
     * This function sets up the environment variables for the bash shell,
@@ -348,64 +420,6 @@ public:
         io_uring_sqe_set_data(sqe, user_data);
     }
 
-
-    /**
-     * \brief Destroys the container session associated with the specified WebSocket.
-     *
-     * This method cleans up and removes the container session associated with the
-     * provided WebSocket connection. It ensures that all resources are properly
-     * released and the session is removed from the manager's tracking structures.
-     *
-     * \param ws Pointer to the WebSocket connection whose session is to be destroyed.
-     */
-    void destroy_session(WebSocket* ws) {
-        auto it = ws_to_session.find(ws);
-        if (it == ws_to_session.end()) {
-            return;
-        }
-
-        SessionId session_id = it->second;
-        ws_to_session.erase(it);
-
-        if (auto session_it = sessions.find(session_id); session_it != sessions.end()) {
-            session_it->second->cleanup();
-            sessions.erase(session_it);
-            spdlog::debug("Destroyed session {}", session_id);
-        }
-    }
-
-    /**
-     * \brief Writes data to the container session associated with the specified WebSocket.
-     *
-     * This method submits an asynchronous write operation to send the provided data
-     * to the standard input of the container associated with the WebSocket connection.
-     * It also updates the session's last activity timestamp.
-     *
-     * \param ws Pointer to the WebSocket connection whose associated session will receive the data.
-     * \param data The data to be written to the container's standard input.
-     *
-     * \retval true if the write operation was successfully submitted, false otherwise.
-     */
-    bool write_to_session(WebSocket* ws, const std::string& data) {
-        auto it = ws_to_session.find(ws);
-        if (it == ws_to_session.end()) {
-           return false;
-        }
-
-        auto session_it = sessions.find(it->second);
-        if (session_it == sessions.end() || !session_it->second->active) {
-           return false;
-        }
-
-        ContainerSession* session = session_it->second.get();
-
-        submit_write_operation(session, data);
-        session->last_activity = std::chrono::steady_clock::now();
-
-        return true;
-    }
-
-private:
     /**
      * \brief Initializes the io_uring instance.
      *
@@ -449,7 +463,7 @@ private:
         user_data->buffer = nullptr;
         user_data->buffer_size = 0;
 
-        UringUserData* ptr = user_data.get();
+        thread_local UringUserData* ptr = user_data.get();
         user_data_pool.push_back(std::move(user_data));
 
         return ptr;
@@ -623,7 +637,7 @@ private:
      * \param cqe Pointer to the completion queue entry.
      */
     void process_completion(struct io_uring_cqe* cqe) {
-        UringUserData* user_data = static_cast<UringUserData*>(io_uring_cqe_get_data(cqe));
+        auto* user_data = static_cast<UringUserData*>(io_uring_cqe_get_data(cqe));
         if (!user_data) return;
 
         int result = cqe->res;
@@ -641,6 +655,8 @@ private:
             case UringOpType::TIMEOUT:
                 handle_timeout_completion();
             break;
+            case UringOpType::CLEANUP:
+                break;
         }
     }
 

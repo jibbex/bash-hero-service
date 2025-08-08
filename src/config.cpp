@@ -64,7 +64,7 @@ Config Config::load_from_file(std::string_view filename) {
 
         // Load logging configuration
         const auto log_json = json.value("logging", nlohmann::json::object());
-        config.logging.level = Config::get_level(log_json.value("logging.level", "debug"));
+        config.logging.level = Config::get_level(log_json.value("logging.level", "info"));
         config.logging.log_format = log_json.value("log_format", config.logging.log_format);
         config.logging.console_format = log_json.value("log_format", config.logging.console_format);
         config.logging.log_file = log_json.value("file_path", config.logging.log_file);

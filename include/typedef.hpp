@@ -80,19 +80,19 @@ public:
      * \brief Provides access to the underlying UUIDv4::UUID object.
      * \return A const reference to the UUIDv4::UUID.
      */
-    const UUIDv4::UUID& get() const { return uuid_; }
+    [[nodiscard]] const UUIDv4::UUID& get() const { return uuid_; }
 
     /**
      * \brief Sets the UUID to a new value.
      * \param uuid The new UUIDv4::UUID to set.
      */
-    void set(UUIDv4::UUID&& uuid) { uuid_ = std::move(uuid); }
+    void set(UUIDv4::UUID&& uuid) { uuid_ = uuid; }
 
     /**
      * \brief Returns the string representation of the UUID.
      * \return The UUID as a std::string.
      */
-    std::string str() const { return uuid_.str(); }
+    [[nodiscard]] std::string str() const { return uuid_.str(); }
 };
 
 } // namespace bash_hero

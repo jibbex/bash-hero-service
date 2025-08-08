@@ -245,7 +245,7 @@ inline struct Options {
      * \retval true if the port value is the default port.
      * \retval false otherwise.
      */
-    constexpr bool is_default_port() const noexcept {
+    [[nodiscard]] constexpr bool is_default_port() const noexcept {
         return port.value == DEFAULT_PORT;
     }
 } OPTIONS; // Global Options object
@@ -262,6 +262,6 @@ inline struct Options {
  * \param registry A reference to a unique pointer of an `ArgRegistry` instance.
  * \retval An `Config` object populated with the parsed options.
  */
-Config parse_args(const int argc, char* argv[], const std::unique_ptr<ArgRegistry>& registry);
+Config parse_args(int argc, char* argv[], const std::unique_ptr<ArgRegistry>& registry);
 
 } // namespace bash_hero

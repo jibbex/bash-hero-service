@@ -19,7 +19,7 @@ UUIDv4::UUIDGenerator<std::mt19937_64> uuid_gen {};
 
 namespace bash_hero {
 
-LxcManager Server::lxc_manager = LxcManager();
+LxcManager *Server::lxc_manager = LxcManager::instance();
 
 Server::Server(const Config &config) noexcept: config {config} {
     spdlog::info("Server initialized with configuration: port={}, timeout={}",
@@ -111,7 +111,7 @@ void Server::on_message(WebSocket *ws, const std::string_view message, const uWS
 
     switch (auto cmd = get_cmd(message)) {
         case Cmd::INIT: {
-            if (lxc_manager.create_session(ws, data->id)) {
+            if (lxc_manager->create_session(ws, data->id)) {
                 spdlog::info("Session created for client {} (ID: {})",
                     ws->getRemoteAddressAsText(), data->id);
             } else {
@@ -122,7 +122,7 @@ void Server::on_message(WebSocket *ws, const std::string_view message, const uWS
             break;
         }
         case Cmd::CLOSE: {
-            lxc_manager.destroy_session(ws);
+            lxc_manager->destroy_session(ws);
             ws->close();
             spdlog::info("Session closed for client {} (ID: {})",
                 ws->getRemoteAddressAsText(), data->id);
@@ -130,7 +130,7 @@ void Server::on_message(WebSocket *ws, const std::string_view message, const uWS
         }
         case Cmd::MSG: {
             auto payload = get_msg_content(message);
-            lxc_manager.write_to_session(ws, std::string(payload));
+            lxc_manager->write_to_session(ws, std::string(payload));
             break;
         }
         case Cmd::ERROR: {
