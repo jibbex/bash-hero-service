@@ -167,4 +167,34 @@ void Server::try_send(WebSocket *ws, PerSocketData *data) {
     }
 }
 
+Server::Cmd Server::get_cmd(const std::string_view& message) noexcept {
+    if (message.size() < CMD_PREFIX_LEN) {
+        return Cmd::ERROR;
+    }
+
+    uint16_t cmd_value = 0;
+    auto result = std::from_chars(
+            message.data(), message.data() + CMD_PREFIX_LEN, cmd_value);
+
+    if (result.ec != std::errc{}) {
+        return Cmd::ERROR;
+    }
+
+    switch (auto cmd = static_cast<Cmd>(cmd_value)) {
+        case Cmd::MSG:
+        case Cmd::INIT:
+        case Cmd::CLOSE:
+            return cmd;
+        default:
+            return Cmd::ERROR;
+    }
+}
+
+std::string_view Server::get_msg_content(const std::string_view& message) noexcept {
+    if (message.size() <= CMD_PREFIX_LEN) {
+        return {};
+    }
+    return message.substr(CMD_PREFIX_LEN);
+}
+
 }

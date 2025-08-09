@@ -8,6 +8,7 @@
 #include "config.hpp"
 #include "typedef.hpp"
 
+#include <charconv>
 #include <queue>
 
 #include "App.h"
@@ -54,6 +55,15 @@ constexpr size_t MAX_PAYLOAD_LEN = 0x4000;
  * allowed for a WebSocket connection before it is considered overloaded.
  */
 constexpr size_t MAX_BACKPRESSURE = 0x10000;
+
+/**
+ * \brief Length of the command prefix in WebSocket messages.
+ *
+ * This constant defines the length of the command prefix that is expected
+ * at the beginning of each WebSocket message. The prefix is used to identify
+ * the type of command being sent (e.g., MSG, INIT, CLOSE).
+ */
+constexpr size_t CMD_PREFIX_LEN = 2;
 
 /**
  * \class Server
@@ -186,30 +196,41 @@ private:
     static void try_send(WebSocket* ws, PerSocketData* data);
 
     /**
-     * \brief Extracts the command type from a WebSocket message.
+     * \brief Extracts and validates the command from a message.
      *
-     * \param message The message to parse.
-     * \return The command type extracted from the message.
+     * Parses the first CMD_PREFIX_LEN characters of the message as a decimal number
+     * and validates it against known command values. Only whitelisted commands
+     * (MSG, INIT, CLOSE) are considered valid; all others return Cmd::ERROR.
+     *
+     * \param message The input message string view to parse.
+     *
+     * \retval Cmd::MSG if the parsed value corresponds to a message command.
+     * \retval Cmd::INIT if the parsed value corresponds to an initialization command.
+     * \retval Cmd::CLOSE if the parsed value corresponds to a close command.
+     * \retval Cmd::ERROR if the message is too short, parsing fails, or command is invalid.
+     *
+     * \note This function is noexcept and performs bounds checking.
+     * \see get_msg_content() for extracting the message payload.
      */
-    static Cmd get_cmd(const std::string_view& message) noexcept {
-        if (message.size() < 2) {
-            return Cmd::ERROR;
-        }
-        return static_cast<Cmd>(static_cast<uint16_t>(message[0]) << 8 | static_cast<uint16_t>(message[1]));
-    }
+    static Cmd get_cmd(const std::string_view& message) noexcept;
 
     /**
-     * \brief Extracts the message content (payload) from a WebSocket message.
+     * \brief Extracts the content portion of a message after the command prefix.
      *
-     * \param message The message to parse.
-     * \return The content portion of the message (after the command bytes).
+     * Returns a string view pointing to the message content that follows the
+     * command prefix. The returned view points to the same memory as the input
+     * message and performs no memory allocation. If the message is too short
+     * or contains only the prefix, returns an empty string view.
+     *
+     * \param message The input message string view.
+     *
+     * \retval std::string_view View of the message content if present.
+     * \retval {} Empty string view if message.size() <= CMD_PREFIX_LEN.
+     *
+     * \note This function is noexcept and performs no memory allocation.
+     * \see get_cmd() for extracting the command portion.
      */
-    static std::string_view get_msg_content(const std::string_view& message) noexcept {
-        if (message.size() < 2) {
-            return {};
-        }
-        return message.substr(2);
-    }
+    static std::string_view get_msg_content(const std::string_view& message) noexcept;
 };
 
 } // namespace bash_hero
