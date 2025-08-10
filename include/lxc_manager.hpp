@@ -334,7 +334,7 @@ public:
      * \retval `true` if the session was created successfully.
      * \retval `false` Otherwise.
      */
-    bool create_session(WebSocket* ws, SessionId user_id, const Config::Containers &config) {
+    bool create_session(WebSocket* ws, SessionId user_id, const cfg::Containers &config) {
         if (!ws) {
             spdlog::error("WebSocket is null");
             return false;
@@ -611,7 +611,7 @@ private:
      * \retval `true` If the container was successfully initialized and attached.
      * \retval `false` Otherwise.
      */
-    static bool initialize_container(ContainerSession* session, const Config::Containers &config) {
+    static bool initialize_container(ContainerSession* session, const cfg::Containers &config) {
         if (!session) {
             spdlog::error("Container session is null");
             return false;
