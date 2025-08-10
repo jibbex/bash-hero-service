@@ -260,8 +260,7 @@ inline struct Options {
  * \param argc The number of command-line arguments.
  * \param argv The array of command-line argument strings.
  * \param registry A reference to a unique pointer of an `ArgRegistry` instance.
- * \retval An `Config` object populated with the parsed options.
  */
-Config parse_args(int argc, char* argv[], const std::unique_ptr<ArgRegistry>& registry);
+void parse_args(int argc, char* argv[], const std::unique_ptr<ArgRegistry>& registry);
 
 } // namespace bash_hero
