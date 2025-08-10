@@ -17,12 +17,12 @@
 #include <memory>
 #include <liburing.h>
 #include <vector>
-#include <iostream>
 #include <thread>
 #include <chrono>
 #include <unordered_map>
 #include <atomic>
 #include <future>
+#include <ranges>
 
 #include "fmt/core.h"
 #include "fmt/format.h"
@@ -168,7 +168,7 @@ struct ContainerSession {
      * designed to be idempotent and thread-safe.
      */
     void cleanup() {
-        std::lock_guard<std::mutex> lock(session_mutex);
+        std::lock_guard lock(session_mutex);
 
         if (cleanup_in_progress.exchange(true)) {
             return;
@@ -241,12 +241,11 @@ struct ContainerSession {
  * operations.
  */
 class LxcManager final {
-private:
     std::unordered_map<SessionId, std::unique_ptr<ContainerSession>> sessions; ///< Map of session IDs to container sessions.
     std::unordered_map<WebSocket*, SessionId> ws_to_session;                   ///< Map of WebSocket pointers to session IDs for quick lookups.
     std::atomic<SessionId> next_session_id{1};                                 ///< Counter for generating unique session IDs.
     std::string container_prefix{"bash_hero_"};                                ///< Prefix for generated container names.
-    struct io_uring ring;                                                      ///< The `io_uring` instance for asynchronous I/O.
+    io_uring ring;                                                      ///< The `io_uring` instance for asynchronous I/O.
     std::thread uring_thread;                                                  ///< The dedicated thread for the `io_uring` event loop.
     std::atomic<bool> running{false};                                          ///< Flag to control the `io_uring` thread loop.
     static constexpr int RING_SIZE = 256;                                      ///< The size of the `io_uring` queue.
@@ -296,8 +295,8 @@ public:
         }
 
         {
-            std::unique_lock<std::shared_mutex> lock(sessions_mutex);
-            for (auto& [id, session] : sessions) {
+            std::unique_lock lock(sessions_mutex);
+            for (auto &session: sessions | std::views::values) {
                 if (session) {
                     session->cleanup();
                 }
@@ -313,7 +312,7 @@ public:
     /**
      * \brief Stops and cleans up all active container sessions.
      */
-    void stop_all_sessions() {
+    void stop_all_sessions() const {
         for(auto &pair : sessions) {
             if (pair.second) {
                 pair.second->cleanup();
@@ -352,14 +351,14 @@ public:
         }
 
         {
-            std::unique_lock<std::shared_mutex> lock(sessions_mutex);
+            std::unique_lock lock(sessions_mutex);
             ws_to_session[ws] = session_id;
             sessions[session_id] = std::move(session);
         }
 
         // Submit read operations
         {
-            std::shared_lock<std::shared_mutex> lock(sessions_mutex);
+            std::shared_lock lock(sessions_mutex);
             auto it = sessions.find(session_id);
             if (it != sessions.end() && it->second) {
                 submit_read_operation(it->second.get(), UringOpType::READ_STDOUT);
@@ -378,12 +377,12 @@ public:
      *
      * \param ws A pointer to the WebSocket connection of the session to destroy.
      */
-    void destroy_session(WebSocket* ws) {
+    void destroy_session(WebSocket * ws) {
         if (!ws) return;
 
-        std::unique_lock<std::shared_mutex> lock(sessions_mutex);
+        std::unique_lock lock(sessions_mutex);
 
-        auto it = ws_to_session.find(ws);
+        const auto it = ws_to_session.find(ws);
         if (it == ws_to_session.end()) {
             return;
         }
@@ -418,7 +417,7 @@ public:
             return false;
         }
 
-        std::shared_lock<std::shared_mutex> lock(sessions_mutex);
+        std::shared_lock lock(sessions_mutex);
 
         auto it = ws_to_session.find(ws);
         if (it == ws_to_session.end()) {
@@ -499,12 +498,12 @@ private:
      * checking for idle sessions.
      */
     void submit_timeout_operation() {
-        std::lock_guard<std::mutex> lock(uring_mutex);
+        std::lock_guard lock(uring_mutex);
 
-        struct io_uring_sqe* sqe = io_uring_get_sqe(&ring);
+        io_uring_sqe * sqe = io_uring_get_sqe(&ring);
         if (!sqe) return;
 
-        static struct __kernel_timespec ts{};
+        static __kernel_timespec ts{};
         ts.tv_sec = CLEANUP_INTERVAL_MS / 1000;
         ts.tv_nsec = (CLEANUP_INTERVAL_MS % 1000) * 1000000;
 
@@ -563,7 +562,7 @@ private:
         spdlog::info("Creating new container {}", session->container_name);
         spdlog::debug("Attempting to create container with {}/{}/{}", distrib, release, arch);
         session->container->set_config_item(session->container.get(), "lxc.net.0.type", "none"); // Disable networking
-        bool creation_result = session->container->createl(session->container.get(), "download", nullptr, nullptr, 0,
+        const bool creation_result = session->container->createl(session->container.get(), "download", nullptr, nullptr, 0,
                                                            "-d", "alpine", "-r", "3.22", "-a", "amd64", nullptr);
 
         spdlog::info("Container creation result: {}", session->container->error_num);
@@ -800,7 +799,7 @@ private:
 
         // Phase 1: Wait for container to report as running
         int retries = 0;
-        const int max_basic_retries = 60; // 30 seconds
+        constexpr int max_basic_retries = 60; // 30 seconds
         while (retries < max_basic_retries && !session->container->is_running(session->container.get())) {
             std::this_thread::sleep_for(std::chrono::milliseconds(500));
             retries++;
@@ -827,7 +826,7 @@ private:
         std::this_thread::sleep_for(std::chrono::seconds(5));
 
         // Phase 3: Verify essential processes are running in container
-        const int max_init_retries = 40; // 20 seconds
+        constexpr int max_init_retries = 40; // 20 seconds
         retries = 0;
 
         while (retries < max_init_retries) {
@@ -898,7 +897,7 @@ private:
         }
 
 
-        struct termios term_attrs {};
+        termios term_attrs {};
         if (tcgetattr(slave_fd, &term_attrs) == 0) {
             // Set up proper terminal behavior for interactive shell
             term_attrs.c_lflag |= (ICANON | ECHO | ECHOE | ECHOK | ECHONL);
@@ -954,7 +953,7 @@ private:
         spdlog::debug("Attempting to attach to container {} with enhanced options", session->container_name);
 
         int attach_attempts = 0;
-        const int max_attach_attempts = 5;
+        constexpr int max_attach_attempts = 5;
 
         while (attach_attempts < max_attach_attempts) {
             int ret = session->container->attach(session->container.get(),
@@ -1023,8 +1022,7 @@ private:
         std::this_thread::sleep_for(std::chrono::milliseconds(1000));
 
         int status;
-        pid_t wait_result = waitpid(session->attach_pid, &status, WNOHANG);
-        if (wait_result > 0) {
+        if (const pid_t wait_result = waitpid(session->attach_pid, &status, WNOHANG); wait_result > 0) {
             spdlog::error("Attached process {} exited immediately with status {}",
                           session->attach_pid, status);
             return false;
@@ -1037,24 +1035,21 @@ private:
             if (errno == ESRCH) {
                 spdlog::error("Attached process {} died immediately after attachment", session->attach_pid);
                 return false;
-            } else {
-                spdlog::error("Failed to verify attached process {}: {}",
-                              session->attach_pid, strerror(errno));
-                return false;
             }
+            spdlog::error("Failed to verify attached process {}: {}", session->attach_pid, strerror(errno));
+            return false;
         }
 
         spdlog::debug("Testing shell responsiveness...");
-        const char* test_cmd = "echo 'SHELL_READY'\n";
-        ssize_t written = write(session->master_fd, test_cmd, strlen(test_cmd));
-        if (written == -1) {
+        const auto test_cmd = "echo 'SHELL_READY'\n";
+        if (const auto written = write(session->master_fd, test_cmd, strlen(test_cmd)); written == -1) {
             spdlog::error("Failed to write test command to shell: {}", strerror(errno));
             return false;
         }
 
         char test_buffer[512];
         int read_attempts = 0;
-        const int max_read_attempts = 20;
+        constexpr int max_read_attempts = 20;
         bool got_response = false;
 
         while (read_attempts < max_read_attempts && !got_response) {
@@ -1102,14 +1097,14 @@ private:
      * \param session A pointer to the `ContainerSession` for the operation.
      * \param op_type The type of read operation (READ_STDOUT or READ_STDERR).
      */
-    void submit_read_operation(ContainerSession* session, UringOpType op_type) {
+    void submit_read_operation(ContainerSession* session, const UringOpType op_type) {
         if (!session || !session->active) return;
 
         if (op_type != UringOpType::READ_STDOUT) {
             return;
         }
 
-        int fd = session->stdout_fd;
+        const int fd = session->stdout_fd;
         char* buffer = session->stdout_buffer.get();
         std::atomic<bool>* reading_flag = &session->stdout_reading;
 
@@ -1117,9 +1112,9 @@ private:
             return; // Already reading
         }
 
-        std::lock_guard<std::mutex> lock(uring_mutex);
+        std::lock_guard lock(uring_mutex);
 
-        struct io_uring_sqe* sqe = io_uring_get_sqe(&ring);
+        io_uring_sqe * sqe = io_uring_get_sqe(&ring);
         if (!sqe) {
             spdlog::error("Failed to get SQE for read operation");
             *reading_flag = false;
@@ -1147,19 +1142,19 @@ private:
      * \param session A pointer to the `ContainerSession` for the operation.
      * \param data The data string to be written.
      */
-    void submit_write_operation(ContainerSession* session, const std::string& data) {
+    void submit_write_operation(const ContainerSession * session, const std::string& data) {
         if (!session || !session->active || data.empty()) return;
 
-        std::lock_guard<std::mutex> lock(uring_mutex);
+        std::lock_guard lock(uring_mutex);
 
-        struct io_uring_sqe* sqe = io_uring_get_sqe(&ring);
+        io_uring_sqe * sqe = io_uring_get_sqe(&ring);
         if (!sqe) {
             spdlog::error("Failed to get SQE for write operation");
             return;
         }
 
         // Allocate buffer for write data
-        char* write_buffer = new char[data.size()];
+        auto write_buffer = new char[data.size()];
         memcpy(write_buffer, data.c_str(), data.size());
 
         auto user_data = std::make_unique<UringUserData>();
@@ -1184,10 +1179,9 @@ private:
         spdlog::debug("Starting io_uring event loop");
 
         while (running) {
-            struct io_uring_cqe* cqe;
-            int ret = io_uring_wait_cqe(&ring, &cqe);
+            io_uring_cqe * cqe;
 
-            if (ret < 0) {
+            if (const int ret = io_uring_wait_cqe(&ring, &cqe); ret < 0) {
                 if (running) {
                     if (ret == -EINTR) {
                         spdlog::debug("io_uring_wait_cqe interrupted by signal");
@@ -1215,15 +1209,14 @@ private:
      *
      * \param cqe A pointer to the `io_uring_cqe` completion queue entry.
      */
-    void process_completion(struct io_uring_cqe* cqe) {
+    void process_completion(const io_uring_cqe* cqe) {
         auto* user_data = static_cast<UringUserData*>(io_uring_cqe_get_data(cqe));
         if (!user_data) {
             spdlog::warn("Received completion with null user data");
             return;
         }
 
-        int result = cqe->res;
-
+        const auto result = cqe->res;
         switch (user_data->op_type) {
             case UringOpType::READ_STDOUT:
             case UringOpType::READ_STDERR:
@@ -1253,12 +1246,12 @@ private:
      * to continue monitoring the stream.
      *
      * \param user_data A pointer to the `UringUserData` associated with the read.
-     * \param res The result code of the read operation.
+     * \param result
      */
     void handle_read_completion(UringUserData* user_data, int result) {
-        std::shared_lock<std::shared_mutex> lock(sessions_mutex);
+        std::shared_lock lock(sessions_mutex);
 
-        auto session_it = sessions.find(user_data->session_id);
+        const auto session_it = sessions.find(user_data->session_id);
         if (session_it == sessions.end() || !session_it->second) {
             return;
         }
@@ -1299,7 +1292,12 @@ private:
                 }
             }
         } else {
+
+#if EAGAIN != EWOULDBLOCK
             if (result == -EAGAIN || result == -EWOULDBLOCK) {
+#else
+            if (result == -EAGAIN) {
+#endif
                 if (session->active) {
                     submit_read_operation(session, user_data->op_type);
                 }
@@ -1321,7 +1319,7 @@ private:
      * This method logs the success or failure of a write operation to stdin.
      *
      * \param user_data A pointer to the `UringUserData` associated with the write.
-     * \param res The result code of the write operation.
+     * \param result The result code of the write operation.
      */
     static void handle_write_completion(UringUserData* user_data, int result) {
         if (user_data->buffer) {
@@ -1360,10 +1358,8 @@ private:
      * Formats the data and queues it for sending to the WebSocket.
      *
      * \param session A pointer to the `ContainerSession` to which the message belongs.
-     * \param data The message content.
-     * \param op_code The WebSocket operation code.
      */
-    static void destroy_container(ContainerSession* session) {
+    static void destroy_container(const ContainerSession * session) {
         if (!session || !session->container) {
             return;
         }
@@ -1380,7 +1376,7 @@ private:
             }
 
             int retries = 0;
-            const int max_retries = 20;
+            constexpr int max_retries = 20;
             while (retries < max_retries && session->container->is_running(session->container.get())) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
                 retries++;
@@ -1410,7 +1406,7 @@ private:
         std::vector<SessionId> expired_sessions;
 
         {
-            std::shared_lock<std::shared_mutex> read_lock(sessions_mutex);
+            std::shared_lock read_lock(sessions_mutex);
             for (const auto& [id, session] : sessions) {
                 if (session && now - session->last_activity > timeout) {
                     expired_sessions.push_back(id);
@@ -1419,7 +1415,7 @@ private:
         }
 
         if (!expired_sessions.empty()) {
-            std::unique_lock<std::shared_mutex> write_lock(sessions_mutex);
+            std::unique_lock write_lock(sessions_mutex);
 
             for (SessionId id : expired_sessions) {
                 auto it = sessions.find(id);
