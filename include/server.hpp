@@ -86,7 +86,7 @@ public:
      *
      * \param config Reference to the configuration object containing server settings.
      */
-    explicit Server(const Config& config) noexcept;
+    explicit Server(const cfg::Config& config) noexcept;
 
     ~Server();
 
@@ -115,7 +115,7 @@ private:
         ERROR   = 0xFFFFu, ///< Error command, used to indicate an error state.
     };
 
-    const Config& config; ///< Reference to the application's configuration.
+    const cfg::Config& config; ///< Reference to the application's configuration.
     static LxcManager* lxc_manager; ///< Instance of the LXC manager for handling container sessions.
 
     /**

@@ -16,40 +16,23 @@ auto get_str_thread_id() {
 
 constexpr auto WS_STATUS_ERR = 1011;
 
-/**
- * \brief Default configuration for containers.
- *
- * \note FIXME: Workaround for not having access to instance configuration.
- */
-struct ContainersCfg : public bash_hero::Config::Containers {
-    std::string base_template = "bash-hero-template"; ///< Base template for containers (default: "bash-hero-template").
-    int max_containers = 50; ///< Maximum number of concurrent containers (default: 50).
-    double cpu_limit = 1.0; ///< CPU limit per container (default: 1.0, meaning 1 vCPU).
-    std::string memory_limit = "512M"; ///< Memory limit per container (default: "512M").
-    std::string storage_limit = "2G"; ///< Storage limit per container (default: "2G").
-    int timeout_sec = 3600; ///< Lifetime of a container in seconds (default: 3600).
-    std::string distribution = "alpine"; ///< Distribution for the container (default: "alpine").
-    std::string release = "3.22" ; ///< Release version of the distribution (default: "3.22").
-    std::string arch = "amd64"; ///< Architecture for the container (default: "amd64").
-} DEFAULT_CONTAINER_CFG;
-
 }
 
 namespace bash_hero {
 
 LxcManager *Server::lxc_manager = LxcManager::instance();
 
-Server::Server(const Config &config) noexcept: config {config} {
+Server::Server(const cfg::Config &config) noexcept: config {config} {
     spdlog::info("Server initialized with configuration: port={}, timeout={}",
-        config.server.port, config.server.timeout_sec);
+                 config.get_server().port, config.get_server().timeout_sec);
     spdlog::debug("LXC Manager initialized");
     spdlog::debug("Using {} threads for WebSocket server", std::thread::hardware_concurrency());
     spdlog::debug("Max payload length: {} bytes", MAX_PAYLOAD_LEN);
     spdlog::debug("Max backpressure: {} bytes", MAX_BACKPRESSURE);
-    spdlog::debug("Server timeout: {} seconds", config.server.timeout_sec);
-    spdlog::debug("Server host: {}", config.server.host);
-    spdlog::debug("Server port: {}", config.server.port);
-    spdlog::debug("Server verbose mode: {}", config.verbose ? "enabled" : "disabled");
+    spdlog::debug("Server timeout: {} seconds", config.get_server().timeout_sec);
+    spdlog::debug("Server host: {}", config.get_server().host);
+    spdlog::debug("Server port: {}", config.get_server().port);
+    spdlog::debug("Server verbose mode: {}", config.is_verbose() ? "enabled" : "disabled");
     spdlog::debug("Server logging level: {}", to_string_view(spdlog::get_level()).data());
 }
 
@@ -64,7 +47,7 @@ void Server::run() const noexcept {
             uWS::App().ws<PerSocketData>("/*", {
                 .compression = uWS::SHARED_COMPRESSOR,
                 .maxPayloadLength = MAX_PAYLOAD_LEN,
-                .idleTimeout = config.server.timeout_sec,
+                .idleTimeout = config.get_server().timeout_sec,
                 .maxBackpressure = MAX_BACKPRESSURE,
                 .sendPingsAutomatically = false,
                 .upgrade = nullptr,
@@ -74,15 +57,15 @@ void Server::run() const noexcept {
                 .ping = on_ping,
                 .pong = on_pong,
                 .close = on_close
-            }).listen(config.server.port, [this](const auto *listen_socket) {
+            }).listen(config.get_server().port, [this](const auto *listen_socket) {
                 if (listen_socket) {
                     spdlog::info("Thread {} Server listening on port {}",
                         get_str_thread_id(),
-                        config.server.port);
+                        config.get_server().port);
                 } else {
                     spdlog::error("Thread {} failed to listen on port {}",
                         get_str_thread_id(),
-                        config.server.port);
+                        config.get_server().port);
                 }
             }).run();
         });
@@ -134,7 +117,7 @@ void Server::on_message(WebSocket *ws, const std::string_view message, const uWS
 
     switch (get_cmd(message)) {
         case Cmd::INIT: {
-            if (lxc_manager->create_session(ws, data->id, DEFAULT_CONTAINER_CFG)) {
+            if (lxc_manager->create_session(ws, data->id, cfg::Config::instance().get_container())) {
                 spdlog::info("Session created for client {} (ID: {:#016x})",
                     ws->getRemoteAddressAsText(), data->id);
             } else {
