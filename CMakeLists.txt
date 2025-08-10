@@ -215,7 +215,6 @@ target_link_libraries(usockets_static PRIVATE
 add_executable(${PROJECT_NAME}
     ${CMAKE_SOURCE_DIR}/src/main.cpp
     ${CMAKE_SOURCE_DIR}/src/config.cpp
-    ${CMAKE_SOURCE_DIR}/src/session.cpp
     ${CMAKE_SOURCE_DIR}/src/clap.cpp
     ${CMAKE_SOURCE_DIR}/src/server.cpp
     #    src/websocket_server.cpp

@@ -1,4 +1,5 @@
 #include "server.hpp"
+#include "config.hpp"
 
 #include <string>
 #include <sstream>
@@ -12,6 +13,25 @@ auto get_str_thread_id() {
     stream << std::this_thread::get_id();
     return stream.str();
 }
+
+constexpr auto WS_STATUS_ERR = 1011;
+
+/**
+ * \brief Default configuration for containers.
+ *
+ * \note FIXME: Workaround for not having access to instance configuration.
+ */
+struct ContainersCfg : public bash_hero::Config::Containers {
+    std::string base_template = "bash-hero-template"; ///< Base template for containers (default: "bash-hero-template").
+    int max_containers = 50; ///< Maximum number of concurrent containers (default: 50).
+    double cpu_limit = 1.0; ///< CPU limit per container (default: 1.0, meaning 1 vCPU).
+    std::string memory_limit = "512M"; ///< Memory limit per container (default: "512M").
+    std::string storage_limit = "2G"; ///< Storage limit per container (default: "2G").
+    int timeout_sec = 3600; ///< Lifetime of a container in seconds (default: 3600).
+    std::string distribution = "alpine"; ///< Distribution for the container (default: "alpine").
+    std::string release = "3.22" ; ///< Release version of the distribution (default: "3.22").
+    std::string arch = "amd64"; ///< Architecture for the container (default: "amd64").
+} DEFAULT_CONTAINER_CFG;
 
 }
 
@@ -33,6 +53,10 @@ Server::Server(const Config &config) noexcept: config {config} {
     spdlog::debug("Server logging level: {}", to_string_view(spdlog::get_level()).data());
 }
 
+Server::~Server() {
+    lxc_manager->stop_all_sessions();
+}
+
 void Server::run() const noexcept {
     std::vector<std::thread*> threads(std::thread::hardware_concurrency());
     std::ranges::transform(threads,threads.begin(),[this](std::thread *thread) {
@@ -42,6 +66,7 @@ void Server::run() const noexcept {
                 .maxPayloadLength = MAX_PAYLOAD_LEN,
                 .idleTimeout = config.server.timeout_sec,
                 .maxBackpressure = MAX_BACKPRESSURE,
+                .sendPingsAutomatically = false,
                 .upgrade = nullptr,
                 .open = on_open,
                 .message = on_message,
@@ -99,7 +124,7 @@ void Server::on_pong(WebSocket *ws, std::string_view message) {
     data->message_received_count++;
     spdlog::debug("Received pong from client {} (ID: {:#016x}): {}",
         ws->getRemoteAddressAsText(), data->id, message);
-};
+}
 
 void Server::on_message(WebSocket *ws, const std::string_view message, const uWS::OpCode op_code) {
     PerSocketData *data = ws->getUserData();
@@ -107,14 +132,15 @@ void Server::on_message(WebSocket *ws, const std::string_view message, const uWS
     spdlog::debug("Received message from client {} (ID: {:#016x}): {}",
         ws->getRemoteAddressAsText(), data->id, message);
 
-    switch (auto cmd = get_cmd(message)) {
+    switch (get_cmd(message)) {
         case Cmd::INIT: {
-            if (lxc_manager->create_session(ws, data->id)) {
+            if (lxc_manager->create_session(ws, data->id, DEFAULT_CONTAINER_CFG)) {
                 spdlog::info("Session created for client {} (ID: {:#016x})",
                     ws->getRemoteAddressAsText(), data->id);
             } else {
                 spdlog::error("Failed to create session for client {} (ID: {:#016x})",
                     ws->getRemoteAddressAsText(), data->id);
+                ws->end(WS_STATUS_ERR, fmt::format("Failed to create session for client {}", data->id));
                 ws->close();
             }
             break;
@@ -132,7 +158,8 @@ void Server::on_message(WebSocket *ws, const std::string_view message, const uWS
             break;
         }
         case Cmd::ERROR: {
-            spdlog::error("Client {} received message with error {}", data->id, message);
+            auto payload = get_msg_content(message);
+            spdlog::error("Client {} received message with error: {}", data->id, payload);
             break;
         }
         default: {

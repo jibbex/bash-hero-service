@@ -55,6 +55,9 @@ Config Config::load_from_file(std::string_view filename) {
         config.containers.memory_limit = containers_json.value("memory_limit", config.containers.memory_limit);
         config.containers.storage_limit = containers_json.value("storage_limit", config.containers.storage_limit);
         config.containers.timeout_sec = containers_json.value("timeout_seconds", config.containers.timeout_sec);
+        config.containers.distribution = containers_json.value("distribution", config.containers.distribution);
+        config.containers.release = containers_json.value("release", config.containers.release);
+        config.containers.arch = containers_json.value("arch", config.containers.arch);
 
         // Load authentication configuration
         const auto auth_json = json.value("authentication", nlohmann::json::object());

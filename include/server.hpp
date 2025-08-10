@@ -88,6 +88,8 @@ public:
      */
     explicit Server(const Config& config) noexcept;
 
+    ~Server();
+
     /**
      * \brief Starts the WebSocket server and begins listening for connections.
      *

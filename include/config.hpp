@@ -48,6 +48,9 @@ struct Config {
         std::string memory_limit = "512M"; ///< Memory limit per container (default: "512M").
         std::string storage_limit = "2G"; ///< Storage limit per container (default: "2G").
         int timeout_sec = 3600; ///< Lifetime of a container in seconds (default: 3600).
+        std::string distribution = "alpine"; ///< Distribution for the container (default: "alpine").
+        std::string release = "edge" ; ///< Release version of the distribution (default: "3.22").
+        std::string arch = "amd64"; ///< Architecture for the container (default: "amd64").
     } containers;
 
     /**
