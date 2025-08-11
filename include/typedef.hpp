@@ -2,11 +2,14 @@
 
 #include <string>
 #include <string_view>
-#include <array>
+
 #include "uuid_v4.h"
 #include "App.h"
 #include "fmt/core.h"
 
+// Forward declarations for uWS types
+struct us_loop_t;
+struct us_socket_context_t;
 
 namespace bash_hero {
 

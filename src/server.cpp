@@ -1,4 +1,7 @@
 #include "server.hpp"
+
+#include <lxc_manager.hpp>
+
 #include "config.hpp"
 
 #include <string>
@@ -37,7 +40,7 @@ Server::Server(const cfg::Config &config) noexcept: config {config} {
 }
 
 Server::~Server() {
-    lxc_manager->stop_all_sessions();
+    lxc_manager->shutdown();
 }
 
 void Server::run() const noexcept {
@@ -117,7 +120,11 @@ void Server::on_message(WebSocket *ws, const std::string_view message, const uWS
 
     switch (get_cmd(message)) {
         case Cmd::INIT: {
-            if (lxc_manager->create_session(ws, data->id, cfg::Config::instance().get_container())) {
+            if (lxc_manager->create_session(ws, data->id,
+                                    cfg::Config::instance().get_container(),
+                                    nullptr /* FIXME: uWebSocket++ Event Loop must be passed */)) {
+                data->message_queue.emplace(fmt::format("Session created for client {}", data->id), uWS::OpCode::TEXT);
+                try_send(ws, data);
                 spdlog::info("Session created for client {} (ID: {:#016x})",
                     ws->getRemoteAddressAsText(), data->id);
             } else {
