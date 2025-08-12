@@ -44,6 +44,7 @@
 #include <cctype>
 
 #include "spdlog/spdlog.h"
+#include "nlohmann/json.hpp"
 
 namespace bash_hero::cfg {
 
@@ -90,8 +91,8 @@ inline bool normalize_cmd_cond(const std::string& cmd) {
  * configuration options for the WebSocket server component.
  */
 struct Server {
-    std::string host{"0.0.0.0"};    ///< Server bind address.
-    std::uint16_t port{8080};         ///< Server listening port.
+    std::string host{"0.0.0.0"};      ///< Server bind address.
+    std::uint16_t port{8899};         ///< Server listening port.
     std::uint32_t timeout_sec{300};   ///< WebSocket idle timeout in seconds.
     bool enable_compression{true};    ///< Enable WebSocket compression.
 };
@@ -106,7 +107,7 @@ struct Server {
 struct Authentication {
     std::uint32_t timeout_sec{1800};   ///< Session timeout in seconds (30 minutes).
     bool require_auth{false};          ///< Whether authentication is required.
-    std::string auth_method{"none"}; ///< Authentication method (none, token, etc.).
+    std::string auth_method{"none"};   ///< Authentication method (none, token, etc.).
     std::string api_key_hash;          ///< Precomputed hash of the API key for secure storage.
     std::string secret;                ///< Secret for signing JWT tokens (if used).
 };
@@ -119,10 +120,10 @@ struct Authentication {
  * creation, resource limits, and lifecycle management.
  */
 struct Containers {
-    std::string distribution{"ubuntu"}; ///< Container base distribution.
-    std::string release{"22.04"};       ///< Distribution release version.
-    std::string arch{"amd64"};          ///< Container architecture.
-    std::string memory_limit{"512M"};   ///< Memory limit per container.
+    std::string distribution{"ubuntu"};   ///< Container base distribution.
+    std::string release{"22.04"};         ///< Distribution release version.
+    std::string arch{"amd64"};            ///< Container architecture.
+    std::string memory_limit{"512M"};     ///< Memory limit per container.
     double cpu_limit{1.0};                ///< CPU limit per container (cores).
     std::uint32_t max_containers{50};     ///< Maximum number of concurrent containers.
     std::uint32_t timeout_sec{1800};      ///< Container session timeout in seconds.
@@ -137,9 +138,9 @@ struct Containers {
  * output destinations, and formatting options.
  */
 struct Logging {
-    spdlog::level::level_enum level{spdlog::level::info};                ///< Log level (trace, debug, info, warn, error, critical).
+    spdlog::level::level_enum level{spdlog::level::info};              ///< Log level (trace, debug, info, warn, error, critical).
     std::string file_path{""};                                         ///< Log file path (empty for console only).
-    bool console_output{true};                                           ///< Enable console logging.
+    bool console_output{true};                                         ///< Enable console logging.
     std::string pattern{"[%Y-%m-%d %H:%M:%S.%e] [%l] [thread %t] %v"}; ///< Log message pattern.
 };
 
@@ -319,7 +320,7 @@ private:
      * \param json The parsed JSON object containing configuration data.
      * \return True on success, false on failure.
      */
-    bool load_from_json(const class nlohmann::json& json);
+    bool load_from_json(const nlohmann::json& json);
 };
 
 } // namespace bash_hero::cfg

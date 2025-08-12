@@ -6,10 +6,6 @@
  * templated argument structures and a registry-based processor pattern.
  * It provides type-safe parsing of various argument types including integers,
  * strings, booleans, and flags.
- *
- * \author AI Assistant
- * \date 2025-08-12
- * \copyright MIT License
  */
 #pragma once
 
@@ -20,11 +16,15 @@
 #include <vector>
 #include <iostream>
 #include <expected>
-#include <format>
+#include <fmt/core.h>
 
 #include "spdlog/spdlog.h"
 
 namespace bash_hero {
+
+/// Forward declarations
+template<typename T> struct Arg;
+template<typename T> static bool is_arg_equal(std::string_view arg, bash_hero::Arg<T> other);
 
 /**
  * \brief Displays application usage information.
@@ -39,9 +39,9 @@ inline void print_usage(const char* program_name) {
     std::cout << "Usage: " << program_name << " [OPTIONS]\n\n";
     std::cout << "Options:\n";
     std::cout << "  -c, --config FILE    Path to configuration file (default: config.json)\n";
-    std::cout << "  -v, --verbose        Enable verbose logging output\n";
+    std::cout << "  -V, --verbose        Enable verbose logging output\n";
     std::cout << "  -h, --help           Show this help message\n";
-    std::cout << "  --version            Show version information\n\n";
+    std::cout << "  -v, --version        Show version information\n\n";
     std::cout << "Examples:\n";
     std::cout << "  " << program_name << " --config /etc/bash-hero/config.json\n";
     std::cout << "  " << program_name << " --verbose\n\n";
@@ -68,8 +68,9 @@ inline void print_version() {
  */
 template<typename T>
 struct Arg {
-    std::string name; ///< The name of the command-line argument (e.g., "help", "version").
-    T value; ///< The value associated with the argument.
+    std::string name;  ///< The name of the command-line argument (e.g., "help", "version").
+    std::string alias; ///< The shortened alias of the name (e.g., "h", "v").
+    T value;           ///< The value associated with the argument.
 
     /**
      * \brief Returns the argument name formatted as a command-line option.
@@ -79,8 +80,22 @@ struct Arg {
      *
      * \return A string representing the command-line option.
      */
-    [[nodiscard]] std::string get_opt() const {
-        return "--" + name;
+    [[nodiscard]] std::string get_name() const noexcept {
+        return fmt::format("--{}", name);
+    }
+
+    /**
+     * \brief Returns the argument alias formatted as a short command-line option.
+     *
+     * This method checks if the alias is empty. If not, it formats the alias
+     * as a short command-line option by prepending a "-" character.
+     *
+     * \retval A string representing the short command-line option.
+     * \retval Or an empty string if the alias is empty.
+     */
+    [[nodiscard]] std::string get_alias() const noexcept {
+        if(alias.empty()) return {};
+        return fmt::format("-{}", alias);;
     }
 
     /**
@@ -107,7 +122,7 @@ struct Arg {
      * \return True if both name and value are equal, false otherwise.
      */
     constexpr bool operator==(const Arg& other) const {
-        return value == other.value && name == other.name;
+        return (value == other.value && name == other.name) || (alias == other.alias && value == other.value);
     }
 };
 
@@ -133,7 +148,7 @@ constexpr bool is_void_ptr_v = std::is_same_v<T, void*>;
  * \param port The port number to validate.
  * \return True if the port is valid, false otherwise.
  */
-constexpr bool validate_port(std::uint16_t port) noexcept {
+constexpr bool validate_port(std::uint32_t port) noexcept {
     return port >= 1024 && port <= 65535;
 }
 
@@ -164,14 +179,14 @@ inline bool validate_host(const std::string& host) noexcept {
  */
 template<typename T>
 T parse_value(const char* str) {
-    if constexpr (std::is_same_v<T, int> || std::is_same_v<T, std::uint16_t>) {
+    if constexpr (std::is_same_v<T, int> || std::is_same_v<T, std::uint16_t> || std::is_same_v<T, std::uint32_t>) {
         auto value = std::stoi(str);
-        if constexpr (std::is_same_v<T, std::uint16_t>) {
+        if constexpr (std::is_same_v<T, std::uint32_t>) {
             if (value < 0 || value > 65535) {
-                throw std::invalid_argument(std::format("Port value {} out of range", value));
+                throw std::invalid_argument(fmt::format("Port value {} out of range", value));
             }
-            if (!validate_port(static_cast<std::uint16_t>(value))) {
-                throw std::invalid_argument(std::format("Port {} is in privileged range (use 1024-65535)", value));
+            if (!validate_port(static_cast<std::uint32_t>(value))) {
+                throw std::invalid_argument(fmt::format("Port {} is in privileged range (use 1024-65535)", value));
             }
         }
         return static_cast<T>(value);
@@ -180,7 +195,7 @@ T parse_value(const char* str) {
         if constexpr (std::is_same_v<T, std::string>) {
             // Assume this is a host if it's a string in this context
             if (!validate_host(result)) {
-                throw std::invalid_argument(std::format("Invalid host: {}", result));
+                throw std::invalid_argument(fmt::format("Invalid host: {}", result));
             }
         }
         return result;
@@ -228,7 +243,7 @@ constexpr bool requires_value() {
  */
 template<typename T>
 bool process_arg(Arg<T>& arg, std::string_view current_arg, char* argv[], int& i, const int argc) {
-    if (current_arg == arg.get_opt()) {
+    if (is_arg_equal(current_arg, arg)) {
         if constexpr (requires_value<T>()) {
             if (i + 1 < argc) {
                 try {
@@ -246,10 +261,6 @@ bool process_arg(Arg<T>& arg, std::string_view current_arg, char* argv[], int& i
             arg.value = true;
             return true;
         } else if constexpr (is_void_ptr_v<T>) {
-            if (arg.name == "help") {
-                print_usage(argv[0]);
-                std::exit(0);
-            }
             return true;
         }
     }
@@ -324,9 +335,9 @@ public:
  * providing a clean interface without global state dependencies.
  */
 struct ParsedOptions {
-    static constexpr std::uint16_t DEFAULT_PORT = 8080u; ///< Default Port for the WebSocket server.
+    static constexpr std::uint32_t DEFAULT_PORT = 8080u; ///< Default Port for the WebSocket server.
     
-    std::uint16_t port{DEFAULT_PORT}; ///< Port for the WebSocket server (default: 8080).
+    std::uint32_t port{DEFAULT_PORT}; ///< Port for the WebSocket server (default: 8080).
     std::string host{"localhost"}; ///< Host for the WebSocket server (default: "localhost").
     bool verbose{false}; ///< Enable verbose logging (default: false).
     std::string config_file{"config/server_config.json"}; ///< Path to the configuration file.
@@ -353,5 +364,22 @@ struct ParsedOptions {
  * \throws std::invalid_argument If invalid arguments are provided.
  */
 ParsedOptions parse_args(int argc, char* argv[]);
+
+/**
+ * \brief Compares a given argument with another argument's name or alias.
+ *
+ * This function checks if the provided argument string matches either the name
+ * or the alias of the specified `Arg` object.
+ *
+ * \tparam T The type of the argument value.
+ * \param arg The argument string to compare.
+ * \param other The `bash_hero::Arg` object to compare against.
+ * \retval true If the argument matches the name or alias of the `other` argument.
+ * \retval false Otherwise.
+ */
+template<typename T>
+static bool is_arg_equal(std::string_view arg, bash_hero::Arg<T> other) {
+    return arg == other.get_name() || arg == other.get_alias();
+}
 
 } // namespace bash_hero
