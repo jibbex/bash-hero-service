@@ -1,125 +1,280 @@
+/**
+ * \file config.cpp
+ * \brief Implementation of the configuration management system.
+ *
+ * This file contains the implementation of the Config singleton class,
+ * including JSON loading, validation, and configuration management
+ * functionality for the Bash Hero Service.
+ *
+ * \author AI Assistant
+ * \date 2025-08-12
+ * \copyright MIT License
+ */
 #include "config.hpp"
 #include "spdlog/common.h"
 
 #include <fstream>
 #include <stdexcept>
+#include <format>
+#include <array>
 #include <nlohmann/json.hpp>
+
+namespace {
+
+/// Default logging level for the application
+constexpr spdlog::level::level_enum DEFAULT_LEVEL = spdlog::level::info;
+
+/// Minimum allowed port number (avoiding privileged ports)
+constexpr std::uint16_t MIN_PORT = 1024;
+
+/// Maximum allowed port number
+constexpr std::uint16_t MAX_PORT = 65535;
+
+/// Maximum allowed container count
+constexpr std::uint32_t MAX_CONTAINERS = 1000;
+
+/// Minimum session timeout (5 minutes)
+constexpr std::uint32_t MIN_TIMEOUT_SEC = 300;
+
+/// Maximum session timeout (24 hours)
+constexpr std::uint32_t MAX_TIMEOUT_SEC = 86400;
+
+}
 
 namespace bash_hero::cfg {
 
-Config::Config(): _old_level{DEFAULT_LEVEL} {}
+Config::Config():
+    verbose_(false),
+    old_level_{DEFAULT_LEVEL} {}
 
 spdlog::level::level_enum Config::get_level(const std::string_view level) {
-    if (level == "trace") {
-        return spdlog::level::trace;
-    } else if (level == "debug") {
-        return spdlog::level::debug;
-    } else if (level == "info") {
-        return spdlog::level::info;
-    } else if (level == "warn") {
-        return spdlog::level::warn;
-    } else if (level == "error") {
-        return spdlog::level::err;
-    } else if (level == "critical") {
-        return spdlog::level::critical;
-    } else if (level == "off") {
-        return spdlog::level::off;
+    using namespace std::string_view_literals;
+    constexpr auto level_map = std::array{
+        std::pair{"trace"sv, spdlog::level::trace},
+        std::pair{"debug"sv, spdlog::level::debug},
+        std::pair{"info"sv, spdlog::level::info},
+        std::pair{"warn"sv, spdlog::level::warn},
+        std::pair{"error"sv, spdlog::level::err},
+        std::pair{"critical"sv, spdlog::level::critical},
+        std::pair{"off"sv, spdlog::level::off}
+    };
+    for (const auto& [name, enum_val] : level_map) {
+        if (level == name) return enum_val;
     }
-
-    return spdlog::level::debug; // Default level
+    return DEFAULT_LEVEL;
 }
 
-Config& Config::load_from_file(std::string_view filename) {
+Config& Config::instance() {
+    static Config instance;
+    return instance;
+}
+
+std::expected<Config*, std::nullopt_t> Config::load_from_file(const std::string& filename) {
     try {
-        std::ifstream file(filename.data());
+        std::ifstream file(filename);
         if (!file.is_open()) {
-            throw std::runtime_error("Could not open config file: " + std::string(filename));
+            spdlog::error("Could not open config file: {}", filename);
+            return std::nullopt;
         }
+
         nlohmann::json json;
         file >> json;
 
+        auto& config_instance = instance();
+        if (!config_instance.load_from_json(json)) {
+            return std::nullopt;
+        }
+
+        // Validate configuration
+        if (auto validation_result = config_instance.validate(); !validation_result) {
+            spdlog::error("Configuration validation failed: {}", validation_result.error());
+            return std::nullopt;
+        }
+
+        spdlog::debug("Configuration loaded successfully from: {}", filename);
+        return &config_instance;
+
+    } catch (const nlohmann::json::parse_error& e) {
+        spdlog::error("JSON parse error in {}: {}", filename, e.what());
+        return std::nullopt;
+    } catch (const std::exception &e) {
+        spdlog::error("Failed to load config from {}: {}", filename, e.what());
+        return std::nullopt;
+    }
+}
+
+std::expected<Config*, std::nullopt_t> Config::load_from_string(const std::string& json_content) {
+    try {
+        nlohmann::json json = nlohmann::json::parse(json_content);
+        
+        auto& config_instance = instance();
+        if (!config_instance.load_from_json(json)) {
+            return std::nullopt;
+        }
+        
+        // Validate configuration
+        if (auto validation_result = config_instance.validate(); !validation_result) {
+            spdlog::error("Configuration validation failed: {}", validation_result.error());
+            return std::nullopt;
+        }
+        
+        spdlog::debug("Configuration loaded successfully from string");
+        return &config_instance;
+        
+    } catch (const nlohmann::json::parse_error& e) {
+        spdlog::error("JSON parse error: {}", e.what());
+        return std::nullopt;
+    } catch (const std::exception &e) {
+        spdlog::error("Failed to load config from string: {}", e.what());
+        return std::nullopt;
+    }
+}
+
+bool Config::load_from_json(const nlohmann::json& json) {
+    try {
         // Load server configuration
-        const auto server_json = json.value("server", nlohmann::json::object());
-        instance().server.host = server_json.value("bind_address", instance().server.host);
-        instance().server.port = server_json.value("port", instance().server.port);
-        instance().server.max_connections = server_json.value("max_connections", instance().server.max_connections);
-        instance().server.timeout_sec = server_json.value("idle_timeout", instance().server.timeout_sec);
-        instance().server.auth_timeout_sec = server_json.value("auth_timeout", instance().server.auth_timeout_sec);
+        if (json.contains("server")) {
+            const auto server_json = json["server"];
+            server_config_.host = server_json.value("bind_address", server_config_.host);
+            server_config_.port = server_json.value("port", server_config_.port);
+            server_config_.timeout_sec = server_json.value("idle_timeout", server_config_.timeout_sec);
+            server_config_.enable_compression = server_json.value("enable_compression", server_config_.enable_compression);
+        }
 
         // Load containers configuration
-        const auto containers_json = json.value("containers", nlohmann::json::object());
-        instance().containers.base_template = containers_json.value("base_template", instance().containers.base_template);
-        instance().containers.max_containers = containers_json.value("max_containers", instance().containers.max_containers);
-        instance().containers.cpu_limit = containers_json.value("cpu_limit", instance().containers.cpu_limit);
-        instance().containers.memory_limit = containers_json.value("memory_limit", instance().containers.memory_limit);
-        instance().containers.storage_limit = containers_json.value("storage_limit", instance().containers.storage_limit);
-        instance().containers.timeout_sec = containers_json.value("timeout_seconds", instance().containers.timeout_sec);
-        instance().containers.distribution = containers_json.value("distribution", instance().containers.distribution);
-        instance().containers.release = containers_json.value("release", instance().containers.release);
-        instance().containers.arch = containers_json.value("arch", instance().containers.arch);
+        if (json.contains("containers")) {
+            const auto containers_json = json["containers"];
+            container_config_.max_containers = containers_json.value("max_containers", container_config_.max_containers);
+            container_config_.cpu_limit = containers_json.value("cpu_limit", container_config_.cpu_limit);
+            container_config_.memory_limit = containers_json.value("memory_limit", container_config_.memory_limit);
+            container_config_.timeout_sec = containers_json.value("timeout_seconds", container_config_.timeout_sec);
+            container_config_.distribution = containers_json.value("distribution", container_config_.distribution);
+            container_config_.release = containers_json.value("release", container_config_.release);
+            container_config_.arch = containers_json.value("arch", container_config_.arch);
+            container_config_.ephemeral = containers_json.value("ephemeral", container_config_.ephemeral);
+        }
 
         // Load authentication configuration
-        const auto auth_json = json.value("authentication", nlohmann::json::object());
-        instance().authentication.secret = auth_json.value("jwt_secret", instance().authentication.secret);
-        instance().authentication.api_key_hash = auth_json.value("authentication_api_key_hash", instance().authentication.api_key_hash);
-        instance().authentication.timeout_sec = auth_json.value("session_timeout", instance().authentication.timeout_sec);
+        if (json.contains("authentication")) {
+            const auto auth_json = json["authentication"];
+            auth_config_.secret = auth_json.value("jwt_secret", auth_config_.secret);
+            auth_config_.api_key_hash = auth_json.value("api_key_hash", auth_config_.api_key_hash);
+            auth_config_.timeout_sec = auth_json.value("session_timeout", auth_config_.timeout_sec);
+            auth_config_.require_auth = auth_json.value("require_auth", auth_config_.require_auth);
+            auth_config_.auth_method = auth_json.value("auth_method", auth_config_.auth_method);
+        }
 
         // Load logging configuration
-        const auto log_json = json.value("logging", nlohmann::json::object());
-        instance().logging.level = get_level(log_json.value("logging.level", "info"));
-        instance().logging.log_format = log_json.value("log_format", instance().logging.log_format);
-        instance().logging.console_format = log_json.value("log_format", instance().logging.console_format);
-        instance().logging.log_file = log_json.value("file_path", instance().logging.log_file);
+        if (json.contains("logging")) {
+            const auto log_json = json["logging"];
+            logging_config_.level = get_level(log_json.value("level", "info"));
+            logging_config_.pattern = log_json.value("format", logging_config_.pattern);
+            logging_config_.file_path = log_json.value("file_path", logging_config_.file_path);
+            
+            if (log_json.contains("console_output")) {
+                if (log_json["console_output"].is_boolean()) {
+                    logging_config_.console_output = log_json["console_output"];
+                } else if (log_json["console_output"].is_string()) {
+                    logging_config_.console_output = normalize_cmd_cond(log_json["console_output"].get<std::string>());
+                }
+            }
+        }
+
+        apply_defaults();
+        return true;
+        
     } catch (const std::exception& e) {
-        spdlog::error("Failed to load config from {}: {}", filename, e.what());
-    }
-    return instance();
-}
-
-const Server &Config::get_server() const noexcept {
-    return server;
-}
-
-const Containers &Config::get_container() const noexcept {
-    return containers;
-}
-
-const Authentication &Config::get_authentication() const noexcept {
-    return authentication;
-}
-
-const Logging &Config::get_logging() const noexcept {
-    return logging;
-}
-
-void Config::set_verbosity(bool is_verbose) noexcept {
-    if (is_verbose) {
-        _old_level = logging.level;
-        logging.level = spdlog::level::debug;
-    } else {
-        logging.level = _old_level;
-        _old_level = DEFAULT_LEVEL;
-    }
-    verbose = is_verbose;
-}
-
-void Config::set_server(Server &&new_server) {
-    static const Server def {};
-    if (def.port != new_server.port) {
-        server.port = new_server.port;
-    }
-    if (def.host != new_server.host) {
-        server.host = new_server.host;
-    }
-    if (def.timeout_sec != new_server.timeout_sec) {
-        server.timeout_sec = new_server.timeout_sec;
-    }
-    if (def.auth_timeout_sec != new_server.auth_timeout_sec) {
-        server.auth_timeout_sec = new_server.auth_timeout_sec;
-    }
-    if (def.max_connections != new_server.max_connections) {
-        server.max_connections = new_server.max_connections;
+        spdlog::error("Error parsing JSON configuration: {}", e.what());
+        return false;
     }
 }
 
+std::expected<void, std::string> Config::validate() const {
+    // Validate server configuration
+    if (server_config_.port < MIN_PORT || server_config_.port > MAX_PORT) {
+        return std::unexpected(std::format("Invalid port number: {} (must be {}-{})", 
+                                         server_config_.port, MIN_PORT, MAX_PORT));
+    }
+    
+    if (server_config_.host.empty() || server_config_.host.length() > 255) {
+        return std::unexpected("Invalid host: must be non-empty and less than 256 characters");
+    }
+    
+    if (server_config_.timeout_sec < MIN_TIMEOUT_SEC || server_config_.timeout_sec > MAX_TIMEOUT_SEC) {
+        return std::unexpected(std::format("Invalid server timeout: {} (must be {}-{})", 
+                                         server_config_.timeout_sec, MIN_TIMEOUT_SEC, MAX_TIMEOUT_SEC));
+    }
+    
+    // Validate container configuration
+    if (container_config_.max_containers == 0 || container_config_.max_containers > MAX_CONTAINERS) {
+        return std::unexpected(std::format("Invalid max_containers: {} (must be 1-{})", 
+                                         container_config_.max_containers, MAX_CONTAINERS));
+    }
+    
+    if (container_config_.cpu_limit <= 0.0 || container_config_.cpu_limit > 64.0) {
+        return std::unexpected(std::format("Invalid CPU limit: {} (must be 0.1-64.0)", 
+                                         container_config_.cpu_limit));
+    }
+    
+    if (container_config_.timeout_sec < MIN_TIMEOUT_SEC || container_config_.timeout_sec > MAX_TIMEOUT_SEC) {
+        return std::unexpected(std::format("Invalid container timeout: {} (must be {}-{})", 
+                                         container_config_.timeout_sec, MIN_TIMEOUT_SEC, MAX_TIMEOUT_SEC));
+    }
+    
+    // Validate memory limit format (should be like "512M", "1G", etc.)
+    const auto& mem_limit = container_config_.memory_limit;
+    if (mem_limit.empty() || 
+        (mem_limit.back() != 'M' && mem_limit.back() != 'G' && mem_limit.back() != 'K')) {
+        return std::unexpected(std::format("Invalid memory limit format: {} (should end with K, M, or G)", mem_limit));
+    }
+    
+    // Validate authentication configuration
+    if (auth_config_.timeout_sec < MIN_TIMEOUT_SEC || auth_config_.timeout_sec > MAX_TIMEOUT_SEC) {
+        return std::unexpected(std::format("Invalid auth timeout: {} (must be {}-{})", 
+                                         auth_config_.timeout_sec, MIN_TIMEOUT_SEC, MAX_TIMEOUT_SEC));
+    }
+    
+    if (auth_config_.require_auth && auth_config_.secret.empty() && auth_config_.api_key_hash.empty()) {
+        return std::unexpected("Authentication required but no secret or API key hash provided");
+    }
+    
+    // Validate logging configuration
+    if (!logging_config_.file_path.empty()) {
+        // Basic path validation - should be absolute or relative but not empty
+        if (logging_config_.file_path.length() > 4096) {
+            return std::unexpected("Log file path too long (max 4096 characters)");
+        }
+    }
+    
+    return {};
 }
+
+void Config::apply_defaults() {
+    // Apply any additional default logic here
+    // Currently defaults are set in the struct definitions
+    
+    // Ensure at least one logging output is enabled
+    if (!logging_config_.console_output && logging_config_.file_path.empty()) {
+        logging_config_.console_output = true;
+        spdlog::warn("No logging output configured, enabling console output");
+    }
+}
+
+void Config::set_verbose(bool is_verbose) noexcept {
+    if (is_verbose && !verbose_) {
+        // Switching to verbose mode
+        old_level_ = logging_config_.level;
+        logging_config_.level = spdlog::level::debug;
+        spdlog::set_level(spdlog::level::debug);
+        verbose_ = true;
+        spdlog::debug("Verbose logging enabled");
+    } else if (!is_verbose && verbose_) {
+        // Switching from verbose mode
+        logging_config_.level = old_level_;
+        spdlog::set_level(old_level_);
+        verbose_ = false;
+        spdlog::info("Verbose logging disabled");
+    }
+}
+
+} // namespace bash_hero::cfg

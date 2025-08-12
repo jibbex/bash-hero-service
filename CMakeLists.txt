@@ -218,6 +218,7 @@ add_executable(${PROJECT_NAME}
     ${CMAKE_SOURCE_DIR}/src/clap.cpp
     ${CMAKE_SOURCE_DIR}/src/server.cpp
     ${CMAKE_SOURCE_DIR}/src/lxc_manager.cpp
+    ${CMAKE_SOURCE_DIR}/src/server_manager.cpp
     #    src/websocket_server.cpp
     #    src/session_manager.cpp
     #    src/container_manager.cpp
